@@ -51,6 +51,15 @@
   .camp.on { border-color:var(--velvet); background:var(--velvet); color:#fff; }
   .camp i { width:8px; height:8px; border-radius:50%; }
 
+  .champions { background:linear-gradient(135deg,#fffdf7,#f5e9ca); border:1px solid #dfc995; border-radius:18px; padding:16px; margin-bottom:16px; }
+  .champions h2 { margin:0; font-size:18px; color:var(--velvet); }
+  .champions .lead { font-size:13px; color:#705627; margin:4px 0 12px; }
+  .champ-row { display:flex; align-items:center; gap:10px; border-radius:12px; background:#fff; padding:10px 12px; margin-top:7px; }
+  .champ-row .who { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .champ-row .who small { display:block; color:var(--mute); font-size:13px; }
+  .champ-row .score { color:var(--ok); font-weight:700; font-size:23px; white-space:nowrap; }
+  .champ-row.near .score { color:var(--warn); }
+  .champions .foot { margin:10px 0 0; font-size:12px; color:#705627; }
   .zone { background:var(--white); border:1px solid var(--line); border-radius:18px; margin-bottom:10px; overflow:hidden; }
   .zhead { display:flex; align-items:center; gap:12px; width:100%; padding:12px 14px; background:none; border:0; cursor:pointer; text-align:left; }
   .zname { flex:1; min-width:0; }
@@ -92,6 +101,7 @@
 </div></header>
 
 <main>
+  <section id="champions" class="champions hidden" aria-labelledby="champTitle"></section>
   <div class="tools">
     <div class="seg" id="seg">
       <button type="button" data-f="all" class="on">ทั้งหมด</button>
@@ -113,11 +123,13 @@ const TH_DAY = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'], T
 const dt = iso => new Date(iso + 'T00:00:00');
 const thDate = iso => { const d = dt(iso); return TH_DAY[d.getDay()] + ' ' + d.getDate() + ' ' + TH_MON[d.getMonth()]; };
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+const pct = (a, b) => b ? (a < b ? Math.min(99, Math.round(a * 100 / b)) : 100) : 0;
 const Q = new URLSearchParams(location.search);
 let D = null, day = /^\d{4}-\d{2}-\d{2}$/.test(Q.get('d') || '') ? Q.get('d') : '', filter = 'all', camp = '', open = {};
 
 async function load() {
+  $('champions').classList.add('hidden');
+  $('champions').replaceChildren();
   $('list').innerHTML = '<div class="center"><div class="spinner"></div>กำลังโหลดข้อมูล</div>';
   try {
     const r = await fetch(GAS_URL + '?action=dash' + (day ? '&d=' + day : ''));
@@ -141,7 +153,39 @@ function draw() {
   const cids = Object.keys(D.camps);
   $('camps').innerHTML = cids.length > 1 ? `<button type="button" class="camp ${camp ? '' : 'on'}" data-c="">ทุกแคมเปญ</button>` +
     cids.map(id => `<button type="button" class="camp ${camp === id ? 'on' : ''}" data-c="${esc(id)}"><i style="background:${esc(D.camps[id].color)}"></i>${esc(D.camps[id].name)}</button>`).join('') : '';
+  drawChampions();
   drawList();
+}
+
+function drawChampions() {
+  const panel = $('champions');
+  const grouped = new Map();
+  // Recognition reflects the full daily submission scope, not the search/status/campaign filters.
+  D.branches.forEach(b => {
+    if (!b.zone) return;
+    const z = grouped.get(b.zone) || {zone:b.zone, owner:'', need:0, ok:0};
+    z.need++;
+    if (b.sent) z.ok++;
+    if (!z.owner && b.owner) z.owner = b.owner;
+    grouped.set(b.zone, z);
+  });
+  const all = Array.from(grouped.values()).filter(z => z.need > 0);
+  const full = all.filter(z => z.ok === z.need).sort((a,b) => a.zone.localeCompare(b.zone));
+  const near = all.filter(z => z.ok > 0 && z.ok < z.need)
+    .sort((a,b) => b.ok/b.need - a.ok/a.need || (a.need-a.ok)-(b.need-b.ok) || a.zone.localeCompare(b.zone)).slice(0,3);
+  panel.classList.toggle('hidden', !all.length);
+  if (!all.length) { panel.replaceChildren(); return; }
+  const teams = full.length ? full : near;
+  const heading = full.length ? '🏆 VM CHAMPIONS' : 'VM CHAMPIONS · ก้าวสู่ 100%';
+  const lead = full.length
+    ? 'ขอชื่นชม '+ full.length +' เขต ที่ส่งภาพครบทุกสาขาในวันที่เลือก'
+    : 'ร่วมเป็นทีมแรกที่ส่งภาพครบทุกสาขาในวันที่เลือก';
+  panel.innerHTML = '<h2 id="champTitle">'+heading+'</h2><p class="lead">'+lead+'</p>'
+    + teams.map(z => '<div class="champ-row'+(full.length?'':' near')+'"><div class="who"><b>'+esc(z.zone)+'</b>'
+      + (z.owner ? ' · '+esc(z.owner) : '')+'<small>ส่งแล้ว '+z.ok+'/'+z.need+' สาขา'
+      + (full.length ? ' · ครบทุกสาขา' : ' · อีก '+(z.need-z.ok)+' สาขา')+'</small></div>'
+      + '<span class="score">'+pct(z.ok,z.need)+'%</span></div>').join('')
+    + '<p class="foot">ภาพรวมทุกแคมเปญของวันที่เลือก · วัดการส่งภาพตามสถานะระบบ ไม่ใช่คะแนนความถูกต้องของการจัดสื่อ</p>';
 }
 
 function drawList() {
