@@ -189,6 +189,7 @@ function row(b) {
     <div class="nm">${esc(b.name)} <span>${esc(b.code)}</span></div>
     <div class="st">${b.submitted ? (b.sent?'ส่งรูปครบ ':b.status==='missing_media'?'ส่งแล้ว แต่ยังไม่ได้รับสื่อ ':'ส่งแล้ว แต่มีปัญหาอื่น ') + esc(b.time) + ' น. · ' + b.photos + ' รูป' + (b.sender ? ' · ' + esc(b.sender) : '') : 'ยังไม่ส่ง'}</div>
     ${missing.length ? `<span class="flag">ยังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${missing.length?`<div class="notes">${missing.map(n=>esc((n.t||'สื่อ')+' · '+(n.first?'แจ้ง '+n.first+' · รอ '+n.days+' วัน':'ข้อมูลเดิมยังไม่มีรหัสสื่อและแคมเปญสำหรับติดตามข้ามวัน'))).join('<br>')}</div>`:''}${(b.warnings||[]).length?`<div class="notes">${esc(b.warnings.join(' · '))}</div>`:''}${other.length ? `<span class="flag">แจ้งเหตุอื่น ${other.length} จุด</span>` : ''}${none.length ? `<div class="notes">${none.map(n => esc(String(n.t||'จุดถ่าย').split(' · ')[0]) + ': ' + esc(n.why)).join(' · ')}</div>` : ''}
+    ${(b.legacy||[]).length ? `<details><summary>ประวัติรายการที่ไม่มีในแผนวันนี้ (${b.legacy.length})</summary><div class="notes">${b.legacy.map(n=>esc(String(n.t||n.key)+' · '+n.why)).join('<br>')}</div></details>` : ''}
     ${pics.length ? `<button class="more" type="button" data-p="${esc(b.code)}">ดูรูป ${pics.length} รูป</button><div class="pics hidden" id="p_${esc(b.code)}">${pics.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t.split(' · ')[0])}</a>`).join('')}</div>` : ''}
   </div></div>`;
 }
