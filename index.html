@@ -258,6 +258,24 @@ function nowRows(L){const out=[];L.forEach(x=>{const m=/^ถาดตู้ส�
   out.push(Object.assign({},x,m?{lo:+m[1],hi:+m[1]}:{}))});return out}
 function nowHtml(b){return b.now.length?`<div class="card"><div class="now">${nowRows(b.now).map(s=>`<span class="s">${esc(s.slot)}</span><span>${chip(s.cid)} <span class="muted">ถึง ${thD(s.to)}</span></span>`).join('')}</div>
      ${b.now.map(s=>slotImgs(s.cid,s.slot)).filter((x,i,a)=>x&&a.indexOf(x)===i).join('')}</div>`:`<p class="muted">ตอนนี้ไม่มีสื่อแคมเปญในช่อง Standee / กองโชว์ / Lightbox / ถาด${D.standard?' · ใช้สื่อมาตรฐานตามรูปด้านล่าง':''}</p>`}
+
+const GG_NO_STANDEE=new Set(['ACUD1','ACCR1','ALPN1','ALPT1','ACBR1']);
+const GG_STANDEE_UNKNOWN=new Set(['ABHH1','ALPG2','ABMC2','ABHD1','ABUD1','ALNY1','ALJB1']);
+function giveGiftStandeeNote(b){
+  const m=(b.mine||[]).find(x=>x.cid==='C11'),c=D.camps.C11;
+  if(!m||!c||D.today<c.install||D.today>c.end)return '';
+  const code=String(b.code||'').toUpperCase(),now=b.now||[];
+  const has=(slot,cid)=>now.some(x=>x.slot===slot&&x.cid===cid);
+  let msg='',warn=false;
+  if(GG_NO_STANDEE.has(code)){warn=true;msg='ฐานข้อมูล AU DATA 26 ระบุว่าสาขานี้ตั้ง Standee ไม่ได้เลย จึงไม่มีงานติดตั้ง Standee ในแผน กรุณาให้ทีม VM ตรวจภาพหน้าร้านและยืนยันพื้นที่อีกครั้ง ก่อนเพิ่มหรือเปลี่ยนตำแหน่ง';}
+  else if(GG_STANDEE_UNKNOWN.has(code)){warn=true;msg='ข้อมูลจำนวน Standee ใน AU DATA 26 ยังไม่ครบ กรุณาตรวจภาพหน้าร้านและจำนวนจุดตั้งจริงกับทีม VM ก่อนโยกหรือเพิ่มตำแหน่ง สื่ออื่นดำเนินการตามรายการที่ยืนยันได้';}
+  else if(D.today<='2026-12-11'&&has('Standee 1','C09')&&has('Standee 2','C11'))msg='ตามผังปัจจุบัน: Pixar อยู่ Standee 1 และ Give Gift อยู่ Standee 2 จนถึง 11 ธ.ค. หลังจบ Pixar ตรวจงานย้าย Give Gift ไป Standee 1 ตามแผนวันที่ 12 ธ.ค.';
+  else if(D.today<='2026-12-11'&&has('Standee 1','C09')&&!has('Standee 2','C11'))msg='ตามผังปัจจุบัน: คง Pixar ที่ Standee 1 ถึง 11 ธ.ค. และเปลี่ยนเป็น Give Gift วันที่ 12 ธ.ค. หากภาพหน้าร้านไม่ตรงแผน ให้แจ้งทีม VM ก่อนเปลี่ยนตำแหน่ง';
+  else if(has('Standee 1','C11'))msg='ตามผังปัจจุบัน: Give Gift ที่ Standee 1 · คงสื่ออื่นตามตำแหน่งที่กำหนดในแผน';
+  if(!msg)return '';
+  return '<div class="card" style="border-left:4px solid '+(warn?'#b45309':'#64748b')+'"><b>'+(warn?'⚠ ต้องตรวจสอบ Standee จากภาพหน้าร้าน':'คำแนะนำตำแหน่ง Standee')+'</b><p style="margin:6px 0;font-size:14px">'+esc(msg)+'</p>'+(warn?'<div class="muted" style="font-size:12px">ไม่ต้องหยุดงานตู้หมุนและ Tent Card ที่มีรายการยืนยันแล้ว</div>':'')+'</div>';
+}
+
 function viewBranch(){
   const b=D.branch,T=b.tasks;
   const act=T.filter(t=>t.date>=D.today||open(t));
@@ -279,7 +297,7 @@ function viewBranch(){
   return `<button class="btn link" type="button" data-back="1">‹ กลับไปหน้าเขต</button>
    <h2 style="margin-top:6px;font-size:19px">${esc(b.name)} <span class="muted">${b.code}</span></h2>
    <div class="card"><label class="muted" for="nm">ชื่อผู้ติดตั้ง (ใช้ตอนกด ทำแล้ว)</label><input type="text" id="nm" value="${esc(nm)}" placeholder="เช่น สมหญิง"></div>
-   ${mine?`<h2>แคมเปญที่สาขานี้ร่วม (${(b.mine||[]).length})</h2>${mine}`:''}
+   ${giveGiftStandeeNote(b)}${mine?`<h2>แคมเปญที่สาขานี้ร่วม (${(b.mine||[]).length})</h2>${mine}`:''}
    <h2>ต้องทำ (ลง/ขึ้นทีละช่อง)</h2>${days||'<p class="muted">ไม่มีงานเปลี่ยนสื่อใน 30 วันข้างหน้า</p>'}${spinReference(b,true)}
    <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${now}${spinReference(b,false)}
    ${past.length?`<details><summary>งานที่ผ่านมา (${past.length})</summary>${past.map(t=>`<div class="card"><b>${dow(t.date)} ${thD(t.date)}</b> · ${esc(t.text)} ${t.done?`<span class="done">ทำแล้ว · ${esc(t.done.name)}</span>`:''}</div>`).join('')}</details>`:''}`;
@@ -321,7 +339,7 @@ function viewMine(){
      <div>${m.slots.map(s=>`<span class="sl">${esc(s)}</span>`).join('')||'<span class="muted">ไม่ได้ช่อง Standee / กองโชว์ / Lightbox / ถาด</span>'}</div>
      ${m.items?`<p style="margin:6px 0 0;font-size:14px">${esc(m.items)}</p>`:''}${m.note?`<p class="muted" style="margin:4px 0 0">${esc(m.note)}</p>`:''}
      ${strip(m.images,c.name||'')}${m.deck?`<a class="btn link" href="${esc(m.deck)}" target="_blank" rel="noopener">เปิดสไลด์คู่มือแคมเปญ</a>`:''}</div>`}).join('');
-  return `${top}${spinReference(b,true)}
+  return `${giveGiftStandeeNote(b)}${top}${spinReference(b,true)}
    <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${nowHtml(b)}${spinReference(b,false)}${stdHtml()}
    ${later.length?`<details><summary>งานล่วงหน้า (${later.length} ช่อง)</summary>${byDate(later).map(L=>`<div class="card"><b>${dow(L[0].date)} ${thD(L[0].date)}</b>${mergeRows(L).map(g=>`<div style="font-size:14px">${esc(g.all.length>1?g.t.slot+': '+String(g.t.text).split(': ').slice(1).join(': '):g.t.text)}</div>`).join('')}</div>`).join('')}</details>`:''}
    ${mine?`<details><summary>แคมเปญที่สาขาร่วม (${(b.mine||[]).length})</summary>${mine}</details>`:''}
