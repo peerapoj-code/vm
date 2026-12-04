@@ -105,9 +105,9 @@
   <div class="tools">
     <div class="seg" id="seg">
       <button type="button" data-f="all" class="on">ทั้งหมด</button>
-      <button type="button" data-f="no">ยังไม่ส่ง</button>
-      <button type="button" data-f="submitted">ส่งแล้ว</button>
-      <button type="button" data-f="ok">ส่งรูปครบ</button>
+      <button type="button" data-f="no">ยังไม่มีภาพ</button>
+      <button type="button" data-f="submitted">ส่งภาพแล้ว</button>
+      <button type="button" data-f="ok">ตรวจครบตามแผน</button>
       <button type="button" data-f="missing">ไม่ได้รับสื่อ</button>
       <button type="button" data-f="flag">ปัญหาอื่น</button>
     </div>
@@ -126,7 +126,8 @@ const dt = iso => new Date(iso + 'T00:00:00');
 const thDate = iso => { const d = dt(iso); return TH_DAY[d.getDay()] + ' ' + d.getDate() + ' ' + TH_MON[d.getMonth()]; };
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const pct = (a, b) => b ? (a===b ? 100 : Math.min(99,Math.round(a * 100 / b))) : 0;
-const tally = branches => ({need:branches.length, submitted:branches.filter(b=>b.submitted===true||b.submitted===1).length, complete:branches.filter(b=>b.sent===true||b.sent===1).length});
+const hasPhotos = b => Array.isArray(b.shots) ? b.shots.some(s=>!!s.u) : Number(b.photos)>0;
+const tally = branches => ({need:branches.length, submitted:branches.filter(hasPhotos).length, complete:branches.filter(b=>b.sent===true||b.sent===1).length, review:branches.filter(b=>hasPhotos(b)&&b.status==='review_required').length});
 const Q = new URLSearchParams(location.search);
 let D = null, day = /^\d{4}-\d{2}-\d{2}$/.test(Q.get('d') || '') ? Q.get('d') : '', filter = 'all', camp = '', open = {};
 
@@ -150,16 +151,16 @@ function missingMedia(b) {
   return missing;
 }
 function draw() {
-  const B = D.branches, {submitted,complete:ok}=D.totals || tally(B);
+  const B = D.branches, {submitted,complete:ok,review}=tally(B);
   $('dayTxt').textContent = (day === D.today ? 'วันนี้ · ' : '') + thDate(day);
   $('next').disabled = day >= D.today;
   $('at').textContent = D.at;
   $('pct').textContent = B.length ? pct(submitted, B.length) + '%' : '–';
-  $('cnt').textContent = B.length ? 'ส่งแล้ว ' + submitted + ' จาก ' + B.length + ' สาขา' : 'วันนี้ไม่มีสาขาที่ต้องส่งรูป';
+  $('cnt').textContent = B.length ? 'ส่งภาพแล้ว ' + submitted + ' จาก ' + B.length + ' สาขา' : 'วันนี้ไม่มีสาขาที่ต้องส่งรูป';
   $('meter').style.width = pct(submitted, B.length) + '%';
-  $('completeMetric').innerHTML = B.length ? 'ส่งรูปครบตามเกณฑ์ (VM Champions) <b>'+pct(ok,B.length)+'% · '+ok+'/'+B.length+' สาขา</b>' : '';
-  const clean=ok, flagged=B.filter(b=>b.submitted&&b.status==='other_issue').length, review=B.filter(b=>b.status==='review_required').length, missing=B.filter(b=>b.status==='missing_media');
-  $('exceptions').textContent='ส่งรูปครบ '+clean+' สาขา · ส่งแล้วแต่ยังไม่ได้รับสื่อ '+missing.length+' สาขา · ส่งแล้วแต่มีข้อยกเว้นอื่น '+flagged+' สาขา · รอตรวจสอบแผน/อุปกรณ์ '+review+' สาขา · ยังไม่ส่ง '+B.filter(b=>!b.submitted).length+' สาขา';
+  $('completeMetric').innerHTML = B.length ? 'ผลตรวจภาพตามแผน · <b>'+ok+' สาขาครบตามเกณฑ์</b>'+(review?' · รอตรวจแผน '+review+' สาขา':'') : '';
+  const clean=ok, flagged=B.filter(b=>b.submitted&&b.status==='other_issue').length, missing=B.filter(b=>b.status==='missing_media');
+  $('exceptions').textContent='ตรวจครบตามแผน '+clean+' สาขา · แจ้งยังไม่ได้รับสื่อ '+missing.length+' สาขา · มีข้อยกเว้นอื่น '+flagged+' สาขา · รอตรวจแผน/อุปกรณ์ '+review+' สาขา · ยังไม่มีภาพ '+B.filter(b=>!hasPhotos(b)).length+' สาขา';
   $('week').innerHTML = D.trend.map(t => `<button type="button" data-d="${t.d}" class="${t.d === day ? 'on' : ''}" ${t.d > D.today ? 'disabled' : ''}>
     <div class="col"><i style="height:${t.need ? Math.max(4, pct(t.submitted ?? t.ok, t.need)) : 0}%"></i></div>${dt(t.d).getDate()} ${TH_MON[dt(t.d).getMonth()]}<br>${t.need ? pct(t.submitted ?? t.ok, t.need) + '%' : '–'}</button>`).join('');
   const cids = Object.keys(D.camps);
@@ -171,7 +172,7 @@ function draw() {
 function drawList() {
   const q = $('q').value.trim().toLowerCase();
   const pass = b => (!camp || b.camps.includes(camp))
-    && (filter === 'all' || (filter === 'submitted' && b.submitted) || (filter === 'ok' && b.sent) || (filter === 'no' && !b.submitted) || (filter === 'flag' && ['other_issue','review_required'].includes(b.status)) || (filter === 'missing' && missingMedia(b).length))
+    && (filter === 'all' || (filter === 'submitted' && hasPhotos(b)) || (filter === 'ok' && b.sent) || (filter === 'no' && !hasPhotos(b)) || (filter === 'flag' && ['other_issue','review_required'].includes(b.status)) || (filter === 'missing' && missingMedia(b).length))
     && (!q || (b.code + ' ' + b.name + ' ' + b.zone + ' ' + b.owner+' '+missingMedia(b).map(m=>m.t).join(' ')).toLowerCase().includes(q));
   const scope = D.branches.filter(b => !camp || b.camps.includes(camp));
   const zones = {};
@@ -181,23 +182,23 @@ function drawList() {
   if (!list.length) { $('list').innerHTML = '<div class="center">' + (D.branches.length ? 'ไม่มีสาขาตามที่เลือก' : 'วันนี้ไม่มีแคมเปญ ไม่ต้องส่งรูป') + '</div>'; return; }
   const autoOpen = !!q || filter !== 'all';
   $('list').innerHTML = list.map(z => {
-    const {submitted:ok,complete}=(!camp && D.zones?.find(x=>x.zone===z.zone)) || tally(z.all), p = pct(ok, z.all.length), cp=pct(complete,z.all.length), isOpen = autoOpen || open[z.zone];
+    const {submitted:ok,complete,review}=tally(z.all), p = pct(ok, z.all.length), isOpen = autoOpen || open[z.zone];
     const cls = p >= 100 ? 'full' : p >= 50 ? 'mid' : 'low';
     return `<section class="zone">
       <button class="zhead" type="button" data-z="${esc(z.zone)}" aria-expanded="${isOpen ? 'true' : 'false'}">
-        <span class="zname"><b>${esc(z.zone)}</b><small>${esc(z.owner || '')}${z.owner ? ' · ' : ''}ส่งแล้ว ${ok} · ครบ ${complete} · ยังไม่ส่ง ${z.all.length-ok}</small></span>
-        <span class="zmetrics"><small>ส่งงาน ${ok}/${z.all.length} · <strong class="pct ${cls}">${p}%</strong></small><span class="m"><i style="width:${p}%"></i></span><small>รูปครบ ${complete}/${z.all.length} · <strong class="pct ${cp===100?'full':cp>=50?'mid':'low'}">${cp}%</strong></small><span class="m complete"><i style="width:${cp}%"></i></span></span>
+        <span class="zname"><b>${esc(z.zone)}</b><small>${esc(z.owner || '')}${z.owner ? ' · ' : ''}ส่งภาพแล้ว ${ok} · ยังไม่มีภาพ ${z.all.length-ok}</small></span>
+        <span class="zmetrics"><small>ส่งภาพ ${ok}/${z.all.length} · <strong class="pct ${cls}">${p}%</strong></small><span class="m"><i style="width:${p}%"></i></span><small>${review ? 'รอตรวจแผน '+review+' สาขา' : 'ตรวจครบตามแผน '+complete+' สาขา'}</small></span>
       </button>
-      ${isOpen ? `<div class="rows">${z.show.sort((a, b) => (b.submitted - a.submitted) || a.code.localeCompare(b.code)).map(row).join('')}</div>` : ''}
+      ${isOpen ? `<div class="rows">${z.show.sort((a, b) => (Number(hasPhotos(b)) - Number(hasPhotos(a))) || a.code.localeCompare(b.code)).map(row).join('')}</div>` : ''}
     </section>`;
   }).join('');
 }
 
 function row(b) {
   const pics = (b.shots||[]).filter(s => s.u), none=b.none||[], missing=missingMedia(b), other=none.filter(n=>!/(?:ยัง)?ไม่ได้รับสื่อ/.test(String(n.why||'')));
-  return `<div class="br ${b.submitted ? 'ok' : ''}"><span class="dot"></span><div class="info">
+  return `<div class="br ${hasPhotos(b) ? 'ok' : ''}"><span class="dot"></span><div class="info">
     <div class="nm">${esc(b.name)} <span>${esc(b.code)}</span></div>
-    <div class="st">${b.submitted ? (b.sent?'ส่งรูปครบ ':b.status==='missing_media'?'ส่งแล้ว แต่ยังไม่ได้รับสื่อ ':b.status==='review_required'?'ส่งแล้ว · รอตรวจสอบแผน/อุปกรณ์ ':'ส่งแล้ว · มีข้อยกเว้น/รอตรวจข้อมูล ') + esc(b.time) + ' น. · ' + b.photos + ' รูป' + (b.sender ? ' · ' + esc(b.sender) : '') : b.status==='review_required'?'ยังไม่ส่ง · รอตรวจสอบแผน/อุปกรณ์':'ยังไม่ส่ง'}</div>
+    <div class="st">${hasPhotos(b) ? 'ได้รับภาพแล้ว · '+esc(b.time)+' น. · '+pics.length+' รูป'+(b.sender?' · '+esc(b.sender):'') : b.submitted?'ส่งรายงานแล้ว · ยังไม่มีภาพ':'ยังไม่มีภาพ'}</div>
     ${missing.length ? `<span class="flag">ยังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${missing.length?`<div class="notes">${missing.map(n=>esc((n.t||'สื่อ')+' · '+(n.first?'แจ้ง '+n.first+' · รอ '+n.days+' วัน':'ข้อมูลเดิมยังไม่มีรหัสสื่อและแคมเปญสำหรับติดตามข้ามวัน'))).join('<br>')}</div>`:''}${(b.warnings||[]).length?`<div class="notes">${esc(b.warnings.join(' · '))}</div>`:''}${other.length ? `<span class="flag">แจ้งเหตุอื่น ${other.length} จุด</span>` : ''}${none.length ? `<div class="notes">${none.map(n => esc(String(n.t||'จุดถ่าย').split(' · ')[0]) + ': ' + esc(n.why)).join(' · ')}</div>` : ''}
     ${(b.legacy||[]).length ? `<details><summary>ประวัติรายการที่ไม่มีในแผนวันนี้ (${b.legacy.length})</summary><div class="notes">${b.legacy.map(n=>esc(String(n.t||n.key)+' · '+n.why)).join('<br>')}</div></details>` : ''}
     ${pics.length ? `<button class="more" type="button" data-p="${esc(b.code)}">ดูรูป ${pics.length} รูป</button><div class="pics hidden" id="p_${esc(b.code)}">${pics.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t.split(' · ')[0])}</a>`).join('')}</div>` : ''}
