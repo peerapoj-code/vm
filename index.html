@@ -190,14 +190,63 @@ function viewZone(){
    ${body}
    <p class="muted" style="margin-top:20px">ข้อมูลจากทีม VM${D.publishedAt?' อัปเดต '+esc(String(D.publishedAt).replace('T',' ').slice(0,16)):''}</p>`;
 }
-function imgs(cid,fam){const L=(D.branch.images||{})[cid+'|'+fam]||[];if(!L.length)return '';
+function imgs(cid,fam,selected){const L=selected||((D.branch.images||{})[cid+'|'+fam]||[]);if(!L.length)return '';
   return '<div class="imgs">'+L.map((x,i)=>x.img?`<img src="${esc(x.img)}" alt="ภาพสื่อ ${esc(cn(cid))} หน้า ${x.page}" loading="lazy" data-zoom="${esc(x.img)}" data-open="${esc(x.open)}">`
     :x.embed?(frames[cid+fam+i]?`</div><div class="frame"><iframe src="${esc(x.embed)}" title="สไลด์ ${esc(cn(cid))}" allowfullscreen loading="lazy"></iframe></div><div class="imgs">`:`<button class="btn" type="button" data-frame="${esc(cid+fam+i)}">ดูภาพหน้า ${x.page}</button>`)
     :`<a class="btn" href="${esc(x.open)}" target="_blank" rel="noopener">เปิดสไลด์หน้า ${x.page}</a>`).join('')+'</div>'}
 const famOf=s=>/^Standee/.test(s)?'standee':/^กองโชว์/.test(s)?'display':/^Lightbox/.test(s)?'lightbox':/ตู้สูง/.test(s)?'tray_h':/ถาด/.test(s)?'tray':'other';
+function guideArtworkSpec(cid,slot,L){
+  const name=String(slot||'').trim();
+  const tent=/^Tent\s*Card\s*(MOD|DD|DIA)\b/i.exec(name);
+  const spin=/^ตู้หมุน(?:\s+ด้าน)?\s*([1-4])(?:\s|$)/.exec(name);
+  if(!tent&&!spin)return null;
+  // Give Gift reference bundle displayed in the two branch screenshots:
+  // sign, spin 2, spin 3, spin 1, spin 4, four-panel Tent Card strip.
+  // If shape changes, do not guess or show unrelated pictures.
+  if(cid==='C11'&&L.length===6&&L.every(x=>x&&x.img)){
+    if(spin)return {kind:'image',list:[L[[3,1,2,4][+spin[1]-1]]]};
+    const dept=tent[1].toUpperCase();
+    return {kind:'tent',list:[L[5]],panels:dept==='MOD'?[0]:dept==='DD'?[1]:[2,3]};
+  }
+  const labeled=L.filter(x=>{
+    const label=[x.title,x.label,x.name,x.alt,x.description].filter(Boolean).join(' ');
+    if(spin)return new RegExp('ตู้หมุน(?:\\s+ด้าน)?\\s*'+spin[1]+'(?:\\s|$)').test(label);
+    return !/ตู้หมุน|rotating|\bspin\b/i.test(label)&&new RegExp('tent\\s*card\\s*'+tent[1],'i').test(label);
+  });
+  return {kind:'image',list:labeled};
+}
+
+function slotImgs(cid,slot){
+  const fam=famOf(slot),all=(D.branch.images||{})[cid+'|'+fam]||[];
+  const spec=guideArtworkSpec(cid,slot,all);
+  if(!spec)return imgs(cid,fam);
+  if(!spec.list.length)return '<p class="muted" style="font-size:12px">ยังไม่มีภาพที่ผูกกับตำแหน่งนี้โดยตรง · ดูภาพรวมแคมเปญด้านล่าง</p>';
+  if(spec.kind!=='tent')return imgs(cid,fam,spec.list);
+  const x=spec.list[0],labels=['Tent Card MOD (CRM)','Tent Card DD','Tent Card DIA','Tent Card DIA (มุก)'];
+  return '<div class="imgs">'+spec.panels.map(n=>`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff"><div style="overflow:hidden;width:100%;max-width:180px;margin:auto"><img src="${esc(x.img)}" alt="${esc(labels[n])}" loading="lazy" data-zoom="${esc(x.img)}" data-open="${esc(x.open)}" style="display:block;width:400%;max-width:none;aspect-ratio:auto!important;height:auto;object-fit:initial!important;transform:translateX(-${n*25}%);border:0;border-radius:0"></div><div class="muted" style="text-align:center;font-size:12px;margin-top:4px">${esc(labels[n])}</div></div>`).join('')+'</div>';
+}
+function spinAssignments(b){
+  const result=[],seen=new Set();
+  for(const m of b.mine||[]){
+    const c=D.camps[m.cid];if(!c)continue;
+    const from=m.up||c.install,to=m.down||c.remove;if(!from||!to)continue;
+    for(const i of itemsOf(m.items)){
+      if(!/^ตู้หมุน\s+ด้าน\s+[1-4](?:\s|$)/.test(i.n))continue;
+      const k=m.cid+'|'+i.n;if(seen.has(k))continue;seen.add(k);
+      result.push({slot:i.n,cid:m.cid,from,to});
+    }
+  }
+  return result;
+}
+function spinReference(b,todayOnly){
+  const rows=spinAssignments(b).filter(x=>todayOnly?x.from===D.today:x.from<=D.today&&D.today<x.to);
+  if(!rows.length)return '';
+  return '<div class="card"><h3 style="margin-top:0">'+(todayOnly?'สื่อตู้หมุนที่ต้องขึ้นวันนี้':'สื่อตู้หมุนตามแผนแคมเปญ')+'</h3><p class="muted" style="font-size:12px">อ้างอิงรายการสื่อที่ได้รับ · เฉพาะสาขาที่มีตู้หมุนจริง'+(todayOnly?' · ยังไม่รองรับการยืนยันแยกในรายการนี้':'')+'</p>'+rows.map(x=>`<div class="task"><div class="slot">${esc(x.slot)}</div><div>${chip(x.cid)} <span class="muted">ถึง ${thD(x.to)}</span></div>${slotImgs(x.cid,x.slot)}</div>`).join('')+'</div>';
+}
+
 function taskHtml(t,i,ids){return `<div class="task"><div class="slot">${esc(t.slot)}</div>
     ${t.down?`<div class="act"><span class="k d">ลง</span><span>${chip(t.down)} ${t.moveTo?`<span class="muted">ย้ายไป ${esc(t.moveTo)}</span>`:t.up?'':(stdItemFor(t.slot)?'<span class="muted">แล้วขึ้นสื่อมาตรฐานกลับ</span>':'<span class="muted">เก็บออก ไม่มีสื่อใหม่</span>')}</span></div>${!t.up&&!t.moveTo&&stdItemFor(t.slot)?cropHtml(stdItemFor(t.slot).box,stdImg(),stdItemFor(t.slot).name,200):''}`:''}
-    ${t.up?`<div class="act"><span class="k u">ขึ้น</span><span>${chip(t.up)} ${t.moveFrom?`<span class="muted">ย้ายมาจาก ${esc(t.moveFrom)}</span>`:''}</span></div>${t.moveFrom?'':imgs(t.up,famOf(t.slot))}`:''}
+    ${t.up?`<div class="act"><span class="k u">ขึ้น</span><span>${chip(t.up)} ${t.moveFrom?`<span class="muted">ย้ายมาจาก ${esc(t.moveFrom)}</span>`:''}</span></div>${t.moveFrom?'':slotImgs(t.up,t.slot)}`:''}
     <div class="row" style="margin-top:4px">${t.done?`<span class="done">ทำแล้ว · ${esc(t.done.name)} ${esc(at(t.done.at))}</span>`:diff(D.today,t.date)<=2?`<button class="btn primary" type="button" ${ids?`data-okg="${ids}"`:`data-ok="${i}"`}>ทำแล้ว</button>`:'<span class="muted">กดยืนยันได้ตั้งแต่ 2 วันก่อนวันงาน</span>'}</div></div>`}
 // ถาดตู้สูงหลายแถวที่ทำงานเดียวกันวันเดียวกัน แสดงเป็นรายการเดียว เช่น ถาดตู้สูง แถว 11–14 (กดทำแล้วครั้งเดียวยืนยันครบทุกแถว)
 function mergeRows(L){const out=[];L.forEach(t=>{const m=/^ถาดตู้สูง แถว (\d+)$/.exec(t.slot),p=out[out.length-1];
@@ -208,7 +257,7 @@ function nowRows(L){const out=[];L.forEach(x=>{const m=/^ถาดตู้ส�
   if(m&&p&&p.hi!=null&&+m[1]===p.hi+1&&p.cid===x.cid&&p.to===x.to){p.hi=+m[1];p.slot='ถาดตู้สูง แถว '+p.lo+'–'+p.hi;return}
   out.push(Object.assign({},x,m?{lo:+m[1],hi:+m[1]}:{}))});return out}
 function nowHtml(b){return b.now.length?`<div class="card"><div class="now">${nowRows(b.now).map(s=>`<span class="s">${esc(s.slot)}</span><span>${chip(s.cid)} <span class="muted">ถึง ${thD(s.to)}</span></span>`).join('')}</div>
-     ${b.now.map(s=>imgs(s.cid,famOf(s.slot))).filter((x,i,a)=>x&&a.indexOf(x)===i).join('')}</div>`:`<p class="muted">ตอนนี้ไม่มีสื่อแคมเปญในช่อง Standee / กองโชว์ / Lightbox / ถาด${D.standard?' · ใช้สื่อมาตรฐานตามรูปด้านล่าง':''}</p>`}
+     ${b.now.map(s=>slotImgs(s.cid,s.slot)).filter((x,i,a)=>x&&a.indexOf(x)===i).join('')}</div>`:`<p class="muted">ตอนนี้ไม่มีสื่อแคมเปญในช่อง Standee / กองโชว์ / Lightbox / ถาด${D.standard?' · ใช้สื่อมาตรฐานตามรูปด้านล่าง':''}</p>`}
 function viewBranch(){
   const b=D.branch,T=b.tasks;
   const act=T.filter(t=>t.date>=D.today||open(t));
@@ -231,8 +280,8 @@ function viewBranch(){
    <h2 style="margin-top:6px;font-size:19px">${esc(b.name)} <span class="muted">${b.code}</span></h2>
    <div class="card"><label class="muted" for="nm">ชื่อผู้ติดตั้ง (ใช้ตอนกด ทำแล้ว)</label><input type="text" id="nm" value="${esc(nm)}" placeholder="เช่น สมหญิง"></div>
    ${mine?`<h2>แคมเปญที่สาขานี้ร่วม (${(b.mine||[]).length})</h2>${mine}`:''}
-   <h2>ต้องทำ (ลง/ขึ้นทีละช่อง)</h2>${days||'<p class="muted">ไม่มีงานเปลี่ยนสื่อใน 30 วันข้างหน้า</p>'}
-   <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${now}
+   <h2>ต้องทำ (ลง/ขึ้นทีละช่อง)</h2>${days||'<p class="muted">ไม่มีงานเปลี่ยนสื่อใน 30 วันข้างหน้า</p>'}${spinReference(b,true)}
+   <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${now}${spinReference(b,false)}
    ${past.length?`<details><summary>งานที่ผ่านมา (${past.length})</summary>${past.map(t=>`<div class="card"><b>${dow(t.date)} ${thD(t.date)}</b> · ${esc(t.text)} ${t.done?`<span class="done">ทำแล้ว · ${esc(t.done.name)}</span>`:''}</div>`).join('')}</details>`:''}`;
 }
 // ลิงก์ประจำสาขา (?s=…): เปิดมาเห็นงานวันนี้ก่อน · ไม่มีงาน = บอกงานถัดไป · หน้าร้านตอนนี้ + สื่อมาตรฐาน
@@ -272,8 +321,8 @@ function viewMine(){
      <div>${m.slots.map(s=>`<span class="sl">${esc(s)}</span>`).join('')||'<span class="muted">ไม่ได้ช่อง Standee / กองโชว์ / Lightbox / ถาด</span>'}</div>
      ${m.items?`<p style="margin:6px 0 0;font-size:14px">${esc(m.items)}</p>`:''}${m.note?`<p class="muted" style="margin:4px 0 0">${esc(m.note)}</p>`:''}
      ${strip(m.images,c.name||'')}${m.deck?`<a class="btn link" href="${esc(m.deck)}" target="_blank" rel="noopener">เปิดสไลด์คู่มือแคมเปญ</a>`:''}</div>`}).join('');
-  return `${top}
-   <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${nowHtml(b)}${stdHtml()}
+  return `${top}${spinReference(b,true)}
+   <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${nowHtml(b)}${spinReference(b,false)}${stdHtml()}
    ${later.length?`<details><summary>งานล่วงหน้า (${later.length} ช่อง)</summary>${byDate(later).map(L=>`<div class="card"><b>${dow(L[0].date)} ${thD(L[0].date)}</b>${mergeRows(L).map(g=>`<div style="font-size:14px">${esc(g.all.length>1?g.t.slot+': '+String(g.t.text).split(': ').slice(1).join(': '):g.t.text)}</div>`).join('')}</div>`).join('')}</details>`:''}
    ${mine?`<details><summary>แคมเปญที่สาขาร่วม (${(b.mine||[]).length})</summary>${mine}</details>`:''}
    <p class="muted" style="margin-top:20px">ข้อมูลจากทีม VM${D.publishedAt?' อัปเดต '+esc(String(D.publishedAt).replace('T',' ').slice(0,16)):''} · ลิงก์นี้ของสาขา ${esc(b.code)} ใช้ได้ตลอด บันทึกไว้หน้าจอโทรศัพท์ได้</p>`;
