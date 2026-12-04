@@ -131,7 +131,14 @@ async function load() {
   } catch (e) { $('list').innerHTML = '<div class="center">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '<br><button class="more" onclick="load()">ลองอีกครั้ง</button></div>'; }
 }
 
-function missingMedia(b) { return b.missing || (b.none||[]).filter(n => /(?:ยัง)?ไม่ได้รับสื่อ/.test(String(n.why||""))); }
+function missingMedia(b) {
+  const missing = [...(b.missing || [])];
+  for (const n of (b.none || [])) {
+    if (!/(?:ยัง)?ไม่ได้รับสื่อ/.test(String(n.why || ''))) continue;
+    if (!missing.some(m => m.key === n.key && m.cid === n.cid)) missing.push(n);
+  }
+  return missing;
+}
 function draw() {
   const B = D.branches, ok = B.filter(b => b.sent).length;
   $('dayTxt').textContent = (day === D.today ? 'วันนี้ · ' : '') + thDate(day);
@@ -181,7 +188,7 @@ function row(b) {
   return `<div class="br ${b.sent ? 'ok' : ''}"><span class="dot"></span><div class="info">
     <div class="nm">${esc(b.name)} <span>${esc(b.code)}</span></div>
     <div class="st">${b.submitted ? (b.sent?'ส่งรูปครบ ':b.status==='missing_media'?'ส่งแล้ว แต่ยังไม่ได้รับสื่อ ':'ส่งแล้ว แต่มีปัญหาอื่น ') + esc(b.time) + ' น. · ' + b.photos + ' รูป' + (b.sender ? ' · ' + esc(b.sender) : '') : 'ยังไม่ส่ง'}</div>
-    ${missing.length ? `<span class="flag">ยังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${missing.length?`<div class="notes">${missing.map(n=>esc((n.t||'สื่อ')+' · '+(n.first?'แจ้ง '+n.first+' · รอ '+n.days+' วัน':''))).join('<br>')}</div>`:''}${(b.warnings||[]).length?`<div class="notes">${esc(b.warnings.join(' · '))}</div>`:''}${other.length ? `<span class="flag">แจ้งเหตุอื่น ${other.length} จุด</span>` : ''}${none.length ? `<div class="notes">${none.map(n => esc(String(n.t||'จุดถ่าย').split(' · ')[0]) + ': ' + esc(n.why)).join(' · ')}</div>` : ''}
+    ${missing.length ? `<span class="flag">ยังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${missing.length?`<div class="notes">${missing.map(n=>esc((n.t||'สื่อ')+' · '+(n.first?'แจ้ง '+n.first+' · รอ '+n.days+' วัน':'ข้อมูลเดิมยังไม่มีรหัสสื่อและแคมเปญสำหรับติดตามข้ามวัน'))).join('<br>')}</div>`:''}${(b.warnings||[]).length?`<div class="notes">${esc(b.warnings.join(' · '))}</div>`:''}${other.length ? `<span class="flag">แจ้งเหตุอื่น ${other.length} จุด</span>` : ''}${none.length ? `<div class="notes">${none.map(n => esc(String(n.t||'จุดถ่าย').split(' · ')[0]) + ': ' + esc(n.why)).join(' · ')}</div>` : ''}
     ${pics.length ? `<button class="more" type="button" data-p="${esc(b.code)}">ดูรูป ${pics.length} รูป</button><div class="pics hidden" id="p_${esc(b.code)}">${pics.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t.split(' · ')[0])}</a>`).join('')}</div>` : ''}
   </div></div>`;
 }
