@@ -160,7 +160,8 @@ const LIFF_ID = '2012798841-GJuW4FXA';
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzu5gI8RDjSs8VcAUxau8d2xKJLrkUjkjxk9icmD07MunwpNqCSL11a_dagP8s6HV2D/exec';
 const MAX_SIDE = 1600, JPEG_QUALITY = 0.8;
 const MAX_PHOTO_AGE_HOURS = 6;          // รูปเก่ากว่านี้ (เลือกจากอัลบั้ม) ไม่รับ
-const REASONS = ['สาขาไม่มีจุดนี้', 'ยังไม่ได้รับสื่อ', 'สื่อชำรุด'];
+const MISSING_MEDIA = 'ยังไม่ได้รับสื่อ';
+const REASONS = ['สาขาไม่มีจุดนี้', MISSING_MEDIA, 'สื่อชำรุด'];
 
 const Q = new URLSearchParams(location.search);
 const DEMO = Q.get('demo');              // ?demo=ACFC1&d=2026-12-05 ดูตัวอย่างนอก LINE ไม่ส่งจริง
@@ -254,7 +255,7 @@ function render() {
     const bg = photos[s.key] ? `style="background-image:url(${photos[s.key]})"` : (s.ex && exCache[s.ex]) ? `style="background-image:url(${exCache[s.ex]})"` : '';
     return `<button class="row ${st}" type="button" data-i="${i}" aria-label="${esc(s.title)}">
       <span class="thumb ${bg ? '' : 'empty'}" data-ex="${esc(s.ex || '')}" ${bg}></span>
-      <span class="txt"><span class="t">${esc(s.title)}</span><span class="s">${s.key === 'S1' ? '' : chip(s)}${sl ? '<span>' + esc(sl) + '</span>' : ''}</span></span>
+      <span class="txt"><span class="t">${esc(s.title)}</span><span class="s">${s.key === 'S1' ? '' : chip(s)}${sl ? '<span>' + esc(sl) + '</span>' : ''}</span>${st === 'skip' ? `<span class="s" style="color:#a05e14;font-weight:600">แจ้งแล้ว: ${esc(none[s.key])}</span>` : ''}</span>
       <span class="state">${st === 'done' ? ICON.ok : st === 'skip' ? ICON.dash : ICON.cam}</span></button>`; }).join('')}</div></section>`).join('');
   update();
 }
@@ -262,11 +263,12 @@ $('groups').addEventListener('click', e => { const r = e.target.closest('[data-i
 
 function update() {
   const n = L.items.length, done = L.items.filter(s => status(s)).length;
+  const photographed = L.items.filter(s => photos[s.key]).length, missing = L.items.filter(s => none[s.key] === MISSING_MEDIA).length, other = done - photographed - missing;
   $('tray').innerHTML = L.items.map(s => `<span class="${status(s)}"></span>`).join('');
   $('progNum').textContent = done + '/' + n;
-  $('progLeft').textContent = done === n ? 'ครบทุกจุดแล้ว' : 'ถ่ายแล้ว';
+  $('progLeft').textContent = done === n ? 'ดำเนินการครบทุกจุด' : 'ดำเนินการแล้ว';
   const next = L.items.find(s => !status(s));
-  $('hint').textContent = next ? 'เหลือ ' + (n - done) + ' จุด · ถัดไป: ' + next.title : 'ครบแล้ว กดส่งได้เลย';
+  $('hint').textContent = 'ถ่าย '+photographed+' รูป · ยังไม่ได้รับสื่อ '+missing+' จุด'+(other?' · แจ้งเหตุอื่น '+other+' จุด':'')+(next?' · เหลือ '+(n-done)+' จุด':' · ส่งได้เลย');
   $('submit').disabled = done !== n;
   $('submit').textContent = done === n ? 'ส่งรูปวันนี้ (' + n + ' จุด)' : 'ส่งรูปวันนี้';
 }
@@ -299,7 +301,7 @@ function openSheet(i) {
       ${photos[s.key] ? `<button class="btn velvet" type="button" data-act="shoot">${ICON.cam}ถ่ายใหม่</button><button class="btn gold" type="button" data-act="next">${nextLabel()}</button>`
         : `<button class="btn gold" type="button" data-act="shoot">${ICON.cam}ถ่ายรูป</button>`}
     </div>
-    ${s.canNone ? `<button class="btn ghost" type="button" data-act="nonetoggle">${none[s.key] ? 'ยกเลิกการแจ้ง ถ่ายรูปแทน' : 'จุดนี้ถ่ายไม่ได้'}</button><div id="why" class="hidden"></div>` : ''}`;
+    ${s.canNone ? `${!none[s.key] && s.key !== 'S1' ? `<button class="btn ghost" style="color:#a05e14;font-weight:700" type="button" data-act="why" data-r="${esc(MISSING_MEDIA)}">ยังไม่ได้รับสื่อ — แจ้งและไปจุดถัดไป</button>` : ''}<button class="btn ghost" type="button" data-act="nonetoggle">${none[s.key] ? 'ยกเลิกการแจ้ง ถ่ายรูปแทน' : 'จุดนี้ถ่ายไม่ได้ / เหตุผลอื่น'}</button><div id="why" class="hidden"></div>` : ''}`;
   $('scrim').classList.remove('hidden'); $('sheet').classList.remove('hidden');
   requestAnimationFrame(() => { $('scrim').classList.add('on'); $('sheet').classList.add('on'); });
   $('sheet').scrollTop = 0;
@@ -319,7 +321,7 @@ $('sheet').addEventListener('click', e => {
     const w = $('why'); w.classList.remove('hidden');
     w.innerHTML = `<div class="reasons">${REASONS.map(r => `<button type="button" data-act="why" data-r="${esc(r)}">${esc(r)}</button>`).join('')}<button type="button" data-act="whyother">อื่น ๆ</button></div><div id="other"></div>`;
   }
-  else if (act === 'why') { none[s.key] = a.dataset.r; delete photos[s.key]; update(); goNext(); }
+  else if (act === 'why') { if (!s.canNone || !REASONS.includes(a.dataset.r)) return; if (photos[s.key] && !confirm('เปลี่ยนจากรูปถ่ายเป็นการแจ้งเหตุผลนี้?')) return; none[s.key] = a.dataset.r; delete photos[s.key]; update(); goNext(); }
   else if (act === 'whyother') { $('other').innerHTML = `<div class="reasons"><input id="otherTxt" placeholder="พิมพ์เหตุผลสั้น ๆ"><button class="btn gold" type="button" data-act="whysave">บันทึก</button></div>`; $('otherTxt').focus(); }
   else if (act === 'whysave') { const t = $('otherTxt').value.trim(); if (!t) return; none[s.key] = t; delete photos[s.key]; update(); goNext(); }
 });
@@ -352,7 +354,7 @@ function resize(file) {
 
 $('submit').onclick = async () => {
   const btn = $('submit'); btn.disabled = true; btn.textContent = 'กำลังส่ง อย่าปิดหน้านี้';
-  const nP = Object.keys(photos).length, nN = Object.keys(none).length;
+  const nP = L.items.filter(s => photos[s.key]).length, nN = L.items.filter(s => none[s.key]).length, nM = L.items.filter(s => none[s.key] === MISSING_MEDIA).length;
   try {
     let id = 'ตัวอย่าง';
     if (!DEMO) {
@@ -362,7 +364,7 @@ $('submit').onclick = async () => {
       id = j.submissionId;
     }
     showState(`<div class="seal">${ICON.ok}</div><h2>ส่งรูปวันนี้แล้ว</h2>
-      <p>${esc(L.name)} · ${nP} รูป${nN ? ' · แจ้งถ่ายไม่ได้ ' + nN + ' จุด' : ''}<br>ทีม VM จะตรวจรูป · รหัส ${esc(id)}</p>
+      <p>${esc(L.name)} · ${nP} รูป${nM ? ' · ยังไม่ได้รับสื่อ ' + nM + ' จุด' : ''}${nN > nM ? ' · แจ้งเหตุอื่น ' + (nN-nM) + ' จุด' : ''}<br>ทีม VM จะตรวจรูป · รหัส ${esc(id)}</p>
       <button class="btn gold" type="button" onclick="try{liff.closeWindow()}catch(_){window.close()}">ปิดหน้านี้</button>`);
     window.scrollTo(0, 0);
   } catch (e) {
