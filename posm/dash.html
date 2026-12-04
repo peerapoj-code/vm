@@ -42,7 +42,7 @@
 
   main { max-width:760px; margin:0 auto; padding:16px 14px 40px; }
   .tools { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-  .seg { display:flex; background:var(--white); border:1px solid var(--line); border-radius:99px; padding:3px; }
+  .seg { display:flex; flex-wrap:wrap; background:var(--white); border:1px solid var(--line); border-radius:99px; padding:3px; }
   .seg button { border:0; background:none; border-radius:99px; padding:6px 12px; cursor:pointer; font-size:14px; color:var(--mute); }
   .seg button.on { background:var(--velvet); color:#fff; }
   .search { flex:1; min-width:180px; padding:9px 14px; border:1px solid var(--line); border-radius:99px; background:var(--white); font-size:15px; }
@@ -98,11 +98,11 @@
     <div class="seg" id="seg">
       <button type="button" data-f="all" class="on">ทั้งหมด</button>
       <button type="button" data-f="no">ยังไม่ส่ง</button>
-      <button type="button" data-f="ok">ส่งแล้ว</button>
+      <button type="button" data-f="ok">ส่งรูปครบ</button>
       <button type="button" data-f="missing">ไม่ได้รับสื่อ</button>
-      <button type="button" data-f="flag">มีข้อยกเว้น</button>
+      <button type="button" data-f="flag">ปัญหาอื่น</button>
     </div>
-    <input class="search" id="q" placeholder="ค้นหาสาขา เขต หรือพี่เขต" autocomplete="off">
+    <input class="search" id="q" placeholder="ค้นหาสาขา เขต พี่เขต หรือสื่อ" autocomplete="off">
   </div>
   <div class="camps" id="camps"></div>
   <div id="list"><div class="center"><div class="spinner"></div>กำลังโหลดข้อมูล</div></div>
@@ -131,17 +131,17 @@ async function load() {
   } catch (e) { $('list').innerHTML = '<div class="center">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '<br><button class="more" onclick="load()">ลองอีกครั้ง</button></div>'; }
 }
 
-function missingMedia(b) { return (b.none||[]).filter(n => /(?:ยัง)?ไม่ได้รับสื่อ/.test(String(n.why||""))); }
+function missingMedia(b) { return b.missing || (b.none||[]).filter(n => /(?:ยัง)?ไม่ได้รับสื่อ/.test(String(n.why||""))); }
 function draw() {
   const B = D.branches, ok = B.filter(b => b.sent).length;
   $('dayTxt').textContent = (day === D.today ? 'วันนี้ · ' : '') + thDate(day);
   $('next').disabled = day >= D.today;
   $('at').textContent = D.at;
   $('pct').textContent = B.length ? pct(ok, B.length) + '%' : '–';
-  $('cnt').textContent = B.length ? 'ส่งแล้ว ' + ok + ' จาก ' + B.length + ' สาขา' : 'วันนี้ไม่มีสาขาที่ต้องส่งรูป';
+  $('cnt').textContent = B.length ? 'ส่งรูปครบ ' + ok + ' จาก ' + B.length + ' สาขา' : 'วันนี้ไม่มีสาขาที่ต้องส่งรูป';
   $('meter').style.width = pct(ok, B.length) + '%';
-  const clean=B.filter(b=>b.sent&&!(b.none||[]).length).length, flagged=B.filter(b=>b.sent&&(b.none||[]).length).length, missing=B.filter(b=>missingMedia(b).length);
-  $('exceptions').textContent='ส่งโดยไม่มีข้อยกเว้น '+clean+' สาขา · ส่งพร้อมแจ้งเหตุ '+flagged+' สาขา · ยังไม่ได้รับสื่อ '+missing.length+' สาขา ('+missing.reduce((n,b)=>n+missingMedia(b).length,0)+' จุด)';
+  const clean=B.filter(b=>b.sent).length, flagged=B.filter(b=>b.status==='other_issue').length, missing=B.filter(b=>b.status==='missing_media');
+  $('exceptions').textContent='ส่งรูปครบ '+clean+' สาขา · ส่งแล้วแต่ยังไม่ได้รับสื่อ '+missing.length+' สาขา · ส่งแล้วแต่มีปัญหาอื่น '+flagged+' สาขา · ยังไม่ส่ง '+B.filter(b=>!b.submitted).length+' สาขา';
   $('week').innerHTML = D.trend.map(t => `<button type="button" data-d="${t.d}" class="${t.d === day ? 'on' : ''}" ${t.d > D.today ? 'disabled' : ''}>
     <div class="col"><i style="height:${t.need ? Math.max(4, pct(t.ok, t.need)) : 0}%"></i></div>${dt(t.d).getDate()} ${TH_MON[dt(t.d).getMonth()]}<br>${t.need ? pct(t.ok, t.need) + '%' : '–'}</button>`).join('');
   const cids = Object.keys(D.camps);
@@ -153,8 +153,8 @@ function draw() {
 function drawList() {
   const q = $('q').value.trim().toLowerCase();
   const pass = b => (!camp || b.camps.includes(camp))
-    && (filter === 'all' || (filter === 'ok' && b.sent) || (filter === 'no' && !b.sent) || (filter === 'flag' && (b.none||[]).length) || (filter === 'missing' && missingMedia(b).length))
-    && (!q || (b.code + ' ' + b.name + ' ' + b.zone + ' ' + b.owner).toLowerCase().includes(q));
+    && (filter === 'all' || (filter === 'ok' && b.sent) || (filter === 'no' && !b.submitted) || (filter === 'flag' && b.status==='other_issue') || (filter === 'missing' && missingMedia(b).length))
+    && (!q || (b.code + ' ' + b.name + ' ' + b.zone + ' ' + b.owner+' '+missingMedia(b).map(m=>m.t).join(' ')).toLowerCase().includes(q));
   const scope = D.branches.filter(b => !camp || b.camps.includes(camp));
   const zones = {};
   scope.forEach(b => { const z = zones[b.zone] = zones[b.zone] || { zone: b.zone, owner: b.owner, all: [], show: [] }; z.all.push(b); if (pass(b)) z.show.push(b); if (!z.owner && b.owner) z.owner = b.owner; });
@@ -167,7 +167,7 @@ function drawList() {
     const cls = p >= 100 ? 'full' : p >= 50 ? 'mid' : 'low';
     return `<section class="zone">
       <button class="zhead" type="button" data-z="${esc(z.zone)}" aria-expanded="${isOpen ? 'true' : 'false'}">
-        <span class="zname"><b>${esc(z.zone)}</b><small>${esc(z.owner || '')}${z.owner ? ' · ' : ''}ยังไม่ส่ง ${z.all.length - ok} สาขา</small></span>
+        <span class="zname"><b>${esc(z.zone)}</b><small>${esc(z.owner || '')}${z.owner ? ' · ' : ''}ยังไม่ส่ง ${z.all.filter(b=>!b.submitted).length} สาขา</small></span>
         <span class="zbar"><span class="m" style="display:block"><i style="width:${p}%"></i></span><span class="n" style="display:block">${ok}/${z.all.length}</span></span>
         <span class="pct ${cls}">${p}%</span>
       </button>
@@ -177,11 +177,11 @@ function drawList() {
 }
 
 function row(b) {
-  const pics = (b.shots||[]).filter(s => s.u), none=b.none||[], missing=missingMedia(b);
+  const pics = (b.shots||[]).filter(s => s.u), none=b.none||[], missing=missingMedia(b), other=none.filter(n=>!/(?:ยัง)?ไม่ได้รับสื่อ/.test(String(n.why||'')));
   return `<div class="br ${b.sent ? 'ok' : ''}"><span class="dot"></span><div class="info">
     <div class="nm">${esc(b.name)} <span>${esc(b.code)}</span></div>
-    <div class="st">${b.sent ? (none.length?'ส่งแล้ว (มีข้อยกเว้น) ':'ส่งแล้ว ') + esc(b.time) + ' น. · ' + b.photos + ' รูป' + (b.sender ? ' · ' + esc(b.sender) : '') : 'ยังไม่ส่ง'}</div>
-    ${missing.length ? `<span class="flag">ยังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${none.length>missing.length ? `<span class="flag">แจ้งเหตุอื่น ${none.length-missing.length} จุด</span>` : ''}${none.length ? `<div class="notes">${none.map(n => esc(String(n.t||'จุดถ่าย').split(' · ')[0]) + ': ' + esc(n.why)).join(' · ')}</div>` : ''}
+    <div class="st">${b.submitted ? (b.sent?'ส่งรูปครบ ':b.status==='missing_media'?'ส่งแล้ว แต่ยังไม่ได้รับสื่อ ':'ส่งแล้ว แต่มีปัญหาอื่น ') + esc(b.time) + ' น. · ' + b.photos + ' รูป' + (b.sender ? ' · ' + esc(b.sender) : '') : 'ยังไม่ส่ง'}</div>
+    ${missing.length ? `<span class="flag">ยังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${missing.length?`<div class="notes">${missing.map(n=>esc((n.t||'สื่อ')+' · '+(n.first?'แจ้ง '+n.first+' · รอ '+n.days+' วัน':''))).join('<br>')}</div>`:''}${(b.warnings||[]).length?`<div class="notes">${esc(b.warnings.join(' · '))}</div>`:''}${other.length ? `<span class="flag">แจ้งเหตุอื่น ${other.length} จุด</span>` : ''}${none.length ? `<div class="notes">${none.map(n => esc(String(n.t||'จุดถ่าย').split(' · ')[0]) + ': ' + esc(n.why)).join(' · ')}</div>` : ''}
     ${pics.length ? `<button class="more" type="button" data-p="${esc(b.code)}">ดูรูป ${pics.length} รูป</button><div class="pics hidden" id="p_${esc(b.code)}">${pics.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t.split(' · ')[0])}</a>`).join('')}</div>` : ''}
   </div></div>`;
 }
