@@ -149,9 +149,9 @@ function draw() {
   $('cnt').textContent = B.length ? 'ส่งแล้ว ' + submitted + ' จาก ' + B.length + ' สาขา' : 'วันนี้ไม่มีสาขาที่ต้องส่งรูป';
   $('meter').style.width = pct(submitted, B.length) + '%';
   const clean=B.filter(b=>b.sent).length, flagged=B.filter(b=>b.status==='other_issue').length, missing=B.filter(b=>b.status==='missing_media');
-  $('exceptions').textContent='ส่งรูปครบ '+clean+' สาขา · ส่งแล้วแต่ยังไม่ได้รับสื่อ '+missing.length+' สาขา · ส่งแล้วแต่มีปัญหาอื่น '+flagged+' สาขา · ยังไม่ส่ง '+B.filter(b=>!b.submitted).length+' สาขา';
+  $('exceptions').textContent='ส่งรูปครบ '+clean+' สาขา · ส่งแล้วแต่ยังไม่ได้รับสื่อ '+missing.length+' สาขา · ส่งแล้วแต่มีข้อยกเว้น/รอตรวจข้อมูล '+flagged+' สาขา · ยังไม่ส่ง '+B.filter(b=>!b.submitted).length+' สาขา';
   $('week').innerHTML = D.trend.map(t => `<button type="button" data-d="${t.d}" class="${t.d === day ? 'on' : ''}" ${t.d > D.today ? 'disabled' : ''}>
-    <div class="col"><i style="height:${t.need ? Math.max(4, pct(t.ok, t.need)) : 0}%"></i></div>${dt(t.d).getDate()} ${TH_MON[dt(t.d).getMonth()]}<br>${t.need ? pct(t.ok, t.need) + '%' : '–'}</button>`).join('');
+    <div class="col"><i style="height:${t.need ? Math.max(4, pct(t.submitted ?? t.ok, t.need)) : 0}%"></i></div>${dt(t.d).getDate()} ${TH_MON[dt(t.d).getMonth()]}<br>${t.need ? pct(t.submitted ?? t.ok, t.need) + '%' : '–'}</button>`).join('');
   const cids = Object.keys(D.camps);
   $('camps').innerHTML = cids.length > 1 ? `<button type="button" class="camp ${camp ? '' : 'on'}" data-c="">ทุกแคมเปญ</button>` +
     cids.map(id => `<button type="button" class="camp ${camp === id ? 'on' : ''}" data-c="${esc(id)}"><i style="background:${esc(D.camps[id].color)}"></i>${esc(D.camps[id].name)}</button>`).join('') : '';
