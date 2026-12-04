@@ -59,10 +59,12 @@
   .chip { display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:1px 8px; border-radius:99px; background:var(--mist); color:var(--ink); white-space:nowrap; }
   .chip i { width:7px; height:7px; border-radius:50%; }
   .chip.std { background:#F1F1EE; color:var(--mute); }
-  .state { flex:none; width:36px; height:36px; border-radius:50%; display:grid; place-items:center; background:var(--mist); }
-  .state svg { width:20px; height:20px; }
-  .row.done .state { background:var(--ok); color:#fff; }
-  .row.skip .state { background:var(--gold-l); color:#7A5E1E; }
+  .state { flex:none; min-width:78px; min-height:44px; border:1px solid #9A783D; border-bottom:3px solid #785B2D; border-radius:9px; display:flex; align-items:center; justify-content:center; gap:4px; padding:6px 8px; background:var(--gold-l); color:#513C13; font-size:12px; font-weight:700; white-space:nowrap; box-shadow:0 2px 4px #00000014; }
+  .state svg { width:17px; height:17px; }
+  .row.done .state { background:var(--ok); border-color:#146146; color:#fff; }
+  .row.skip .state { background:#FAF5E8; color:#7A5E1E; }
+  .row:active .state { transform:translateY(1px); box-shadow:none; }
+  .row:focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
 
   /* ---------- sheet ---------- */
   .scrim { position:fixed; inset:0; background:rgba(9,25,22,.55); z-index:20; opacity:0; transition:opacity .2s; }
@@ -240,7 +242,7 @@ async function loadBranch(code) {
   $('top').classList.remove('hidden');
   if (!L.campaigns.length) return showState('<h2>วันนี้ไม่ต้องส่งรูป</h2><p>สาขานี้ไม่มีแคมเปญในวันนี้</p>');
   if (DEMO) { $('demo').textContent = 'ตัวอย่างหน้าจอของสาขา ' + L.code + ' วันที่ ' + thDate(L.day) + ' · กดส่งได้ แต่ระบบจะไม่บันทึกรูป'; $('demo').classList.remove('hidden'); }
-  L.items.forEach(s=>{ if(s.missingSince) none[s.key]=MISSING_MEDIA; });
+  // Previous media receipt remains historical; do not pre-fill or auto-skip today's photos.
   if ((L.warnings||[]).length) { $('demo').textContent = (DEMO ? 'โหมดตัวอย่าง ไม่บันทึกจริง · ' : '')+'ทีม VM ตรวจสอบแผน: '+L.warnings.join(' · '); $('demo').classList.remove('hidden'); }
   $('tray').style.gridTemplateColumns = `repeat(${L.items.length}, 1fr)`;
   render();
@@ -266,7 +268,7 @@ function render() {
     return `<button class="row ${st}" type="button" data-i="${i}" aria-label="${esc(s.title)}">
       <span class="thumb ${bg ? '' : 'empty'}" data-ex="${esc(s.ex || '')}" ${bg}></span>
       <span class="txt"><span class="t">${esc(s.title)}</span><span class="s">${s.key === 'S1' ? '' : chip(s)}${sl ? '<span>' + esc(sl) + '</span>' : ''}</span>${st === 'skip' ? `<span class="s" style="color:#a05e14;font-weight:600">แจ้งแล้ว: ${esc(none[s.key])}${s.missingSince?' · ตั้งแต่ '+esc(thDate(s.missingSince)):''}</span>` : ''}</span>
-      <span class="state">${st === 'done' ? ICON.ok : st === 'skip' ? ICON.dash : ICON.cam}</span></button>`; }).join('')}</div></section>`).join('');
+      <span class="state">${st === 'done' ? ICON.ok+'ทำแล้ว ›' : st === 'skip' ? ICON.dash+'แก้ไข ›' : ICON.cam+'ถ่ายรูป ›'}</span></button>`; }).join('')}</div></section>`).join('');
   update();
 }
 $('groups').addEventListener('click', e => { const r = e.target.closest('[data-i]'); if (r) openSheet(+r.dataset.i); });
@@ -292,7 +294,6 @@ async function loadEx(key) {
 }
 
 // ---------- แผ่นถ่ายรูปทีละจุด ----------
-function canReportMissing(s) { return s.key !== 'S1' && !!s.canNone; }
 function openSheet(i) {
   cur = i; const s = L.items[i], land = s.ori === 'แนวนอน';
   const what = s.lines ? s.lines.map(l => `<div><span>${esc(l.pos)}</span><b>${esc(l.cid ? l.name : 'สื่อมาตรฐาน')}</b></div>`).join('')
@@ -310,10 +311,9 @@ function openSheet(i) {
     <div id="msg"></div>
     <div class="actions ${photos[s.key] ? 'two' : ''}">
       ${photos[s.key] ? `<button class="btn velvet" type="button" data-act="shoot">${ICON.cam}ถ่ายใหม่</button><button class="btn gold" type="button" data-act="next">${nextLabel()}</button>`
-        : `<button class="btn gold" type="button" data-act="shoot">${ICON.cam}${none[s.key]===MISSING_MEDIA?'ได้รับสื่อแล้ว — เริ่มถ่ายรูป':'ถ่ายรูป'}</button>`}
+        : `<button class="btn gold" type="button" data-act="shoot">${ICON.cam}ถ่ายรูป</button>`}
     </div>
-    ${s.key !== 'S1' || s.canNone ? `<div class="exception-actions">
-      ${s.key !== 'S1' && !none[s.key] ? `<button class="btn missing" type="button" data-act="why" data-r="${esc(MISSING_MEDIA)}" ${canReportMissing(s) ? '' : 'disabled'}><span aria-hidden="true">!</span> ยังไม่ได้รับสื่อ</button>${canReportMissing(s) ? '' : '<p class="exception-note">จุดนี้ยังรอเปิดสิทธิ์แจ้งไม่ได้รับสื่อจากระบบหลังบ้าน</p>'}` : ''}
+    ${s.canNone ? `<div class="exception-actions">
       ${s.canNone ? `<button class="btn secondary" type="button" data-act="nonetoggle">${none[s.key] ? 'ยกเลิกการแจ้ง / ถ่ายรูปแทน' : 'ถ่ายไม่ได้ / แจ้งเหตุอื่น'}</button><div id="why" class="hidden"></div>` : ''}
     </div>` : ''}`;
   $('scrim').classList.remove('hidden'); $('sheet').classList.remove('hidden');
@@ -335,9 +335,9 @@ $('sheet').addEventListener('click', e => {
     const w = $('why'); w.classList.remove('hidden');
     w.innerHTML = `<div class="reasons">${REASONS.map(r => `<button type="button" data-act="why" data-r="${esc(r)}">${esc(r)}</button>`).join('')}<button type="button" data-act="whyother">อื่น ๆ</button></div><div id="other"></div>`;
   }
-  else if (act === 'why') { if (!s.canNone || !(REASONS.includes(a.dataset.r)||a.dataset.r===MISSING_MEDIA)) return; if (photos[s.key] && !confirm('เปลี่ยนจากรูปถ่ายเป็นการแจ้งเหตุผลนี้?')) return; none[s.key] = a.dataset.r; delete photos[s.key]; update(); goNext(); }
+  else if (act === 'why') { if (!s.canNone || !REASONS.includes(a.dataset.r)) return; if (photos[s.key] && !confirm('เปลี่ยนจากรูปถ่ายเป็นการแจ้งเหตุผลนี้?')) return; none[s.key] = a.dataset.r; delete photos[s.key]; update(); goNext(); }
   else if (act === 'whyother') { $('other').innerHTML = `<div class="reasons"><input id="otherTxt" placeholder="พิมพ์เหตุผลสั้น ๆ"><button class="btn gold" type="button" data-act="whysave">บันทึก</button></div>`; $('otherTxt').focus(); }
-  else if (act === 'whysave') { const t = $('otherTxt').value.trim(); if (!t) return; none[s.key] = t; delete photos[s.key]; update(); goNext(); }
+  else if (act === 'whysave') { const t = $('otherTxt').value.trim(); if (!t || !s.canNone) return; if (photos[s.key] && !confirm('เปลี่ยนจากรูปถ่ายเป็นการแจ้งเหตุผลนี้?')) return; none[s.key] = t; delete photos[s.key]; update(); goNext(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').classList.contains('hidden')) closeSheet(); });
 
