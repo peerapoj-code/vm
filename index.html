@@ -239,9 +239,9 @@ function spinAssignments(b){
   return result;
 }
 function spinReference(b,todayOnly){
-  const rows=spinAssignments(b).filter(x=>todayOnly?x.from===D.today:x.from<=D.today&&D.today<x.to);
+  const rows=spinAssignments(b).filter(x=>todayOnly?x.from===D.today&&!(b.tasks||[]).some(t=>t.slot===x.slot&&t.date===x.from&&t.up===x.cid):x.from<=D.today&&D.today<x.to&&!(b.now||[]).some(t=>t.slot===x.slot&&t.cid===x.cid));
   if(!rows.length)return '';
-  return '<div class="card"><h3 style="margin-top:0">'+(todayOnly?'สื่อตู้หมุนที่ต้องขึ้นวันนี้':'สื่อตู้หมุนตามแผนแคมเปญ')+'</h3><p class="muted" style="font-size:12px">อ้างอิงรายการสื่อที่ได้รับ · เฉพาะสาขาที่มีตู้หมุนจริง'+(todayOnly?' · ยังไม่รองรับการยืนยันแยกในรายการนี้':'')+'</p>'+rows.map(x=>`<div class="task"><div class="slot">${esc(x.slot)}</div><div>${chip(x.cid)} <span class="muted">ถึง ${thD(x.to)}</span></div>${slotImgs(x.cid,x.slot)}</div>`).join('')+'</div>';
+  return '<div class="card"><h3 style="margin-top:0">'+(todayOnly?'สื่อตู้หมุนที่ต้องขึ้นวันนี้':'สื่อตู้หมุนตามแผนแคมเปญ')+'</h3><p class="muted" style="font-size:12px">อ้างอิงรายการสื่อที่ได้รับ · เฉพาะรายการที่ได้รับจัดสรร'+(todayOnly?' · ยังไม่รองรับการยืนยันแยกในรายการนี้':'')+'</p>'+rows.map(x=>`<div class="task"><div class="slot">${esc(x.slot)}</div><div>${chip(x.cid)} <span class="muted">ถึง ${thD(x.to)}</span></div>${slotImgs(x.cid,x.slot)}</div>`).join('')+'</div>';
 }
 
 function taskHtml(t,i,ids){return `<div class="task"><div class="slot">${esc(t.slot)}</div>
