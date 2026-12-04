@@ -125,7 +125,7 @@ function render(){
   else document.getElementById('sub').textContent=D.zone.name+(D.zone.owner?' · พี่เขต '+D.zone.owner:'');
   app.innerHTML=(D.single&&D.branch?viewMine():cur&&D.branch?viewBranch():viewZone())+(ov?`<div class="ov" data-ovclose="1">${ov.crop?cropHtml(ov.crop.split(','),ov.img,'ภาพสื่อ',Math.round(innerHeight*.78)):`<img src="${esc(ov.img)}" alt="ภาพสื่อ">`}<div class="row">${ov.open?`<a href="${esc(ov.open)}" target="_blank" rel="noopener">เปิดในสไลด์</a>`:''}<button class="btn link" type="button" data-ovclose="1">ปิด</button></div></div>`:'');
 }
-let mode='camp',selC='';
+let mode='day',selC='';
 function camSt(c){if(D.today<c.install)return ['อีก '+diff(D.today,c.install)+' วันขึ้นสื่อ','gold'];if(D.today<=c.end)return [diff(D.today,c.remove)<=7?'ใกล้ลงสื่อ '+thD(c.remove):'กำลังขึ้น','ok'];return ['ถึงวันลงสื่อ '+thD(c.remove),'bad']}
 function rowSt(r,c){const up=r.up||c.install,dn=r.down||c.remove;
   if(D.today<up)return `<span class="pill gold">ขึ้น ${thD(up)}</span>`;
@@ -170,6 +170,42 @@ function campCard(c){
       <button class="btn link" type="button" data-b="${r.code}">ดูงานทั้งหมดของสาขานี้ ›</button></div>`}).join('')||'<p class="muted">ไม่พบสาขาที่ค้นหา</p>'}
    ${out.length?`<details><summary>สาขาในเขตที่ไม่ร่วม (${out.length})</summary><p class="muted" style="margin:0">${out.map(b=>esc(b.name)).join(' · ')}</p></details>`:''}
    ${c.deck?`<a class="btn link" href="${esc(c.deck)}" target="_blank" rel="noopener">เปิดสไลด์คู่มือแคมเปญ</a>`:''}</div>`}
+
+function zoneTaskTracking(L){
+  const active=D.branches.map(b=>({b,tasks:(b.tasks||[]).filter(t=>t.date===D.today)})).filter(x=>x.tasks.length);
+  const complete=active.filter(x=>x.tasks.every(t=>t.done)).length;
+  const total=active.reduce((n,x)=>n+x.tasks.length,0),done=active.reduce((n,x)=>n+x.tasks.filter(t=>t.done).length,0);
+  const overdue=D.branches.filter(b=>(b.tasks||[]).some(t=>t.date<D.today&&open(t))).length;
+  const pct=total?Math.round(done*100/total):0;
+  const summary=`<div class="card" style="border-top:4px solid var(--ok)"><div class="row"><b>ติดตามงานเปลี่ยนสื่อ · ${esc(D.zone.name)}</b><span class="right muted">${dow(D.today)} ${thD(D.today)}</span></div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0;text-align:center">
+      ${[[active.length,'สาขามีงาน','var(--fg)'],[complete,'ยืนยันครบ','var(--ok)'],[active.length-complete,'ยังไม่ครบ','var(--bad)']].map(([n,label,color])=>`<div><b style="font-size:26px;color:${color}">${n}</b><div class="muted" style="font-size:12px">${label}</div></div>`).join('')}
+    </div><div class="row"><span>ยืนยันแล้ว <b>${done}/${total} ช่อง</b></span><b class="right">${pct}%</b></div><div role="progressbar" aria-label="สัดส่วนช่องที่ยืนยัน" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" style="height:7px;background:var(--sunk);border-radius:8px;overflow:hidden;margin:8px 0"><div style="width:${pct}%;height:100%;background:var(--ok)"></div></div>
+    <div class="muted" style="font-size:12px">งานค้างจากวันก่อน (ในช่วงติดตาม 3 วัน): ${overdue} สาขา · สถานะอ้างอิงการกดยืนยัน ไม่ใช่การตรวจภาพ</div><button class="btn link" type="button" data-refresh-zone="1">รีเฟรชสถานะล่าสุด</button></div>`;
+  const branchCard=(b,tasks,late)=>{
+    const n=tasks.length,ok=tasks.filter(t=>t.done).length;
+    const status=ok===n?'ยืนยันครบ':ok?'ยังไม่ครบ':'ยังไม่ยืนยัน';
+    const cls=ok===n?'ok':ok?'warn':'bad';
+    const sorted=tasks.slice().sort((a,b)=>Number(!!a.done)-Number(!!b.done)||String(a.date).localeCompare(String(b.date)));
+    const detail=sorted.map(t=>{
+      const acts=[];
+      if(t.down&&!t.moveTo)acts.push('ลง '+cn(t.down));
+      if(t.moveTo)acts.push('ย้ายไป '+t.moveTo+(t.down?' · '+cn(t.down):''));
+      if(t.moveFrom)acts.push('ย้ายมาจาก '+t.moveFrom+(t.up?' · '+cn(t.up):''));
+      else if(t.up)acts.push('ขึ้น '+cn(t.up));
+      return `<div style="display:flex;gap:8px;align-items:flex-start;border-top:1px solid var(--line);padding:7px 0"><span style="font-weight:700;color:${t.done?'var(--ok)':'var(--bad)'}" aria-label="${t.done?'ยืนยันแล้ว':'ยังไม่ยืนยัน'}">${t.done?'✓':'○'}</span><div style="flex:1;min-width:0"><b style="font-size:14px">${esc(t.slot||'งานเปลี่ยนสื่อ')}</b>${late?' <span class="muted">'+thD(t.date)+'</span>':''}<div class="muted" style="font-size:12px">${esc(acts.join(' · ')||t.text||'')}</div>${t.done&&t.done.name?`<div class="done" style="font-size:12px">${esc(t.done.name)} ${esc(at(t.done.at))}</div>`:''}</div><span class="pill ${t.done?'ok':'bad'}">${t.done?'ทำแล้ว':'รอยืนยัน'}</span></div>`;
+    }).join('');
+    return `<div class="card"><div class="row"><div style="flex:1;min-width:0"><b>${esc(b.name)}</b> <span class="code">${esc(b.code)}</span></div><span class="pill ${cls}">${status} ${ok}/${n}</span></div><div style="margin-top:8px">${detail}</div><button class="btn link" type="button" data-b="${esc(b.code)}">เปิดคู่มือสาขา ›</button></div>`;
+  };
+  const pending=[],finished=[],late=[];
+  L.forEach(b=>{const t=(b.tasks||[]).filter(t=>t.date===D.today),old=(b.tasks||[]).filter(t=>t.date<D.today&&open(t));if(t.length)(t.every(x=>x.done)?finished:pending).push({b,t});if(old.length)late.push({b,t:old})});
+  pending.sort((a,b)=>b.t.filter(x=>!x.done).length-a.t.filter(x=>!x.done).length||String(a.b.name).localeCompare(String(b.b.name),'th'));
+  late.sort((a,b)=>b.t.length-a.t.length);
+  return summary+
+    `<h2 style="color:var(--bad)">ต้องติดตามวันนี้ (${pending.length} สาขา)</h2>${pending.map(x=>branchCard(x.b,x.t,false)).join('')||'<p class="muted">ไม่มีงานวันนี้ที่ยังไม่ยืนยันในรายการนี้</p>'}`+
+    (late.length?`<h2 style="color:var(--bad)">งานค้างจากวันก่อน (${late.length} สาขา)</h2>${late.map(x=>branchCard(x.b,x.t,true)).join('')}`:'')+
+    `<h2 style="color:var(--ok)">ยืนยันครบวันนี้ (${finished.length} สาขา)</h2>${finished.map(x=>branchCard(x.b,x.t,false)).join('')||'<p class="muted">ยังไม่มีสาขาที่ยืนยันครบในรายการนี้</p>'}`;
+}
 function viewZone(){
   const L=D.branches.filter(b=>!q||(b.code+' '+b.name).toLowerCase().includes(q.toLowerCase()));
   const late=L.filter(b=>b.tasks.some(t=>t.date<D.today&&open(t)));
@@ -180,14 +216,12 @@ function viewZone(){
   const cnt=(b,f)=>b.tasks.filter(f).length;
   const C=campOrder(D.campaigns||[]);
   const body=mode==='camp'?(C.length?campNav(C)+campCard(C.find(c=>c.id===selC)||C[0]):'<p class="muted">ช่วงนี้ไม่มีแคมเปญที่ลงสาขาในเขตนี้</p>')
-   :mode==='day'?`${late.length?`<h2 style="color:var(--bad)">ค้างยังไม่กดยืนยัน (${late.length})</h2>${late.map(b=>row(b,`<span class="pill bad">${cnt(b,t=>t.date<D.today&&open(t))} ช่อง</span>`)).join('')}`:''}
-   <h2>วันนี้ ${dow(D.today)} ${thD(D.today)} (${today.length})</h2>${today.map(b=>row(b,`<span class="pill ok">${cnt(b,t=>t.date===D.today)} ช่อง</span> ${cnt(b,t=>t.date===D.today&&t.done)?'<span class="done">ทำแล้ว '+cnt(b,t=>t.date===D.today&&t.done)+'</span>':''}`)).join('')||'<p class="muted">ไม่มีงานวันนี้</p>'}
-   <h2>7 วันข้างหน้า (${soon.length})</h2>${soon.map(b=>row(b,b.tasks.filter(t=>t.date>D.today&&diff(D.today,t.date)<=7).map(t=>t.date).filter((d,i,a)=>a.indexOf(d)===i).map(d=>`<span class="pill gold">${dow(d)} ${thD(d)}</span>`).join(' '))).join('')||'<p class="muted">ไม่มีงาน</p>'}`
+   :mode==='day'?zoneTaskTracking(L)+`<h2>7 วันข้างหน้า (${soon.length})</h2>${soon.map(b=>row(b,b.tasks.filter(t=>t.date>D.today&&diff(D.today,t.date)<=7).map(t=>t.date).filter((d,i,a)=>a.indexOf(d)===i).map(d=>`<span class="pill gold">${dow(d)} ${thD(d)}</span>`).join(' '))).join('')||'<p class="muted">ไม่มีงาน</p>'}`
    :L.map(b=>row(b,nextOf(b))).join('');
   const dash=`<a class="card" href="https://peerapoj-code.github.io/vm/posm/dash.html?z=${encodeURIComponent(D.zone.name||'')}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit"><span style="flex:1;min-width:0"><b>การส่งรูปหน้าร้านประจำวัน</b><br><span class="muted">ดูว่าสาขาในเขตส่งรูปครบไหม กี่ % และจุดที่แจ้งถ่ายไม่ได้</span></span><span aria-hidden="true">›</span></a>`;
-  return `${dash}<div class="seg" role="group" aria-label="มุมมอง"><button type="button" data-mode="camp" aria-pressed="${mode==='camp'}">ตามแคมเปญ (${C.length})</button><button type="button" data-mode="day" aria-pressed="${mode==='day'}">ตามวันที่${late.length?' (ค้าง)':''}</button><button type="button" data-mode="all" aria-pressed="${mode==='all'}">ทุกสาขา (${D.branches.length})</button></div>
+  return `<div class="seg" role="group" aria-label="มุมมอง"><button type="button" data-mode="day" aria-pressed="${mode==='day'}">งานวันนี้${late.length?' (ค้าง)':''}</button><button type="button" data-mode="camp" aria-pressed="${mode==='camp'}">ตามแคมเปญ (${C.length})</button><button type="button" data-mode="all" aria-pressed="${mode==='all'}">ทุกสาขา (${D.branches.length})</button></div>
    <div class="card" style="padding:8px 12px"><input type="search" id="q" value="${esc(q)}" placeholder="ค้นหาสาขา: ชื่อหรือรหัส" autocomplete="off" aria-label="ค้นหาสาขา"></div>
-   ${body}
+   ${body}${dash}
    <p class="muted" style="margin-top:20px">ข้อมูลจากทีม VM${D.publishedAt?' อัปเดต '+esc(String(D.publishedAt).replace('T',' ').slice(0,16)):''}</p>`;
 }
 function imgs(cid,fam,selected){const L=selected||((D.branch.images||{})[cid+'|'+fam]||[]);if(!L.length)return '';
@@ -353,6 +387,7 @@ function confirm(list,btn){const nm=(document.getElementById('nm')||{}).value||g
 app.addEventListener('click',e=>{const t=e.target;
   const b=t.closest('[data-b]');if(b){load(b.dataset.b);return}
   const gc=t.closest('[data-goc]');if(gc){selC=gc.dataset.goc;mode='camp';render();const el=document.getElementById('c-'+selC);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(t.closest('[data-refresh-zone]')){load('');return}
   const md=t.closest('[data-mode]');if(md){mode=md.dataset.mode;render();return}
   if(t.closest('[data-back]')){cur='';try{history.replaceState(null,'','?z='+Z)}catch(e){};render();window.scrollTo(0,0);return}
   const ok=t.closest('[data-ok]');if(ok){confirm([D.branch.tasks[+ok.dataset.ok]],ok);return}
