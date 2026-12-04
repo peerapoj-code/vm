@@ -62,6 +62,14 @@
   .zbar .n { font-size:13px; text-align:right; color:var(--mute); margin-top:2px; }
   .pct { width:52px; text-align:right; font-weight:700; font-size:17px; flex:none; }
   .pct.low { color:var(--alert); } .pct.mid { color:var(--warn); } .pct.full { color:var(--ok); }
+  .zmetrics { flex:none; display:grid; gap:3px; min-width:116px; text-align:right; }
+  .zmetrics small { display:block; font-size:11px; color:var(--mute); }
+  .zmetrics strong { font-size:17px; font-weight:700; }
+  .zmetrics .m { height:5px; background:var(--mist); border-radius:4px; overflow:hidden; }
+  .zmetrics .m i { display:block; height:100%; background:var(--ok); }
+  .zmetrics .m.complete i { background:var(--gold); }
+  .completeness { margin-top:8px; color:#D9E4E1; font-size:13px; }
+  .completeness b { color:#F3E7C8; }
   .rows { border-top:1px solid var(--line); }
   .br { padding:10px 14px; display:flex; gap:10px; align-items:flex-start; }
   .br + .br { border-top:1px solid var(--line); }
@@ -89,7 +97,7 @@
   <div class="bar1"><span>ส่งรูปหน้าร้านประจำวัน · Aurora VM</span><button id="reload" type="button">อัปเดต <span id="at"></span></button></div>
   <div class="daynav"><button id="prev" type="button" aria-label="วันก่อนหน้า">‹</button><h1 id="dayTxt">กำลังโหลด</h1><button id="next" type="button" aria-label="วันถัดไป">›</button></div>
   <div class="big"><b id="pct">–</b><span id="cnt"></span></div>
-  <div class="meter"><i id="meter" style="width:0"></i></div><div id="exceptions" style="font-size:12px;line-height:1.5;margin-top:6px"></div>
+  <div class="meter"><i id="meter" style="width:0"></i></div><div class="completeness" id="completeMetric"></div><div id="exceptions" style="font-size:12px;line-height:1.5;margin-top:6px"></div>
   <div class="week" id="week"></div>
 </div></header>
 
@@ -117,7 +125,8 @@ const TH_DAY = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'], T
 const dt = iso => new Date(iso + 'T00:00:00');
 const thDate = iso => { const d = dt(iso); return TH_DAY[d.getDay()] + ' ' + d.getDate() + ' ' + TH_MON[d.getMonth()]; };
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+const pct = (a, b) => b ? (a===b ? 100 : Math.min(99,Math.round(a * 100 / b))) : 0;
+const tally = branches => ({need:branches.length, submitted:branches.filter(b=>b.submitted===true||b.submitted===1).length, complete:branches.filter(b=>b.sent===true||b.sent===1).length});
 const Q = new URLSearchParams(location.search);
 let D = null, day = /^\d{4}-\d{2}-\d{2}$/.test(Q.get('d') || '') ? Q.get('d') : '', filter = 'all', camp = '', open = {};
 
@@ -141,14 +150,15 @@ function missingMedia(b) {
   return missing;
 }
 function draw() {
-  const B = D.branches, ok = B.filter(b => b.sent).length, submitted = B.filter(b=>b.submitted).length;
+  const B = D.branches, {submitted,complete:ok}=tally(B);
   $('dayTxt').textContent = (day === D.today ? 'วันนี้ · ' : '') + thDate(day);
   $('next').disabled = day >= D.today;
   $('at').textContent = D.at;
   $('pct').textContent = B.length ? pct(submitted, B.length) + '%' : '–';
   $('cnt').textContent = B.length ? 'ส่งแล้ว ' + submitted + ' จาก ' + B.length + ' สาขา' : 'วันนี้ไม่มีสาขาที่ต้องส่งรูป';
   $('meter').style.width = pct(submitted, B.length) + '%';
-  const clean=B.filter(b=>b.sent).length, flagged=B.filter(b=>b.status==='other_issue').length, missing=B.filter(b=>b.status==='missing_media');
+  $('completeMetric').innerHTML = B.length ? 'ส่งรูปครบตามเกณฑ์ (VM Champions) <b>'+pct(ok,B.length)+'% · '+ok+'/'+B.length+' สาขา</b>' : '';
+  const clean=ok, flagged=B.filter(b=>b.status==='other_issue').length, missing=B.filter(b=>b.status==='missing_media');
   $('exceptions').textContent='ส่งรูปครบ '+clean+' สาขา · ส่งแล้วแต่ยังไม่ได้รับสื่อ '+missing.length+' สาขา · ส่งแล้วแต่มีข้อยกเว้น/รอตรวจข้อมูล '+flagged+' สาขา · ยังไม่ส่ง '+B.filter(b=>!b.submitted).length+' สาขา';
   $('week').innerHTML = D.trend.map(t => `<button type="button" data-d="${t.d}" class="${t.d === day ? 'on' : ''}" ${t.d > D.today ? 'disabled' : ''}>
     <div class="col"><i style="height:${t.need ? Math.max(4, pct(t.submitted ?? t.ok, t.need)) : 0}%"></i></div>${dt(t.d).getDate()} ${TH_MON[dt(t.d).getMonth()]}<br>${t.need ? pct(t.submitted ?? t.ok, t.need) + '%' : '–'}</button>`).join('');
@@ -167,17 +177,16 @@ function drawList() {
   const zones = {};
   scope.forEach(b => { const z = zones[b.zone] = zones[b.zone] || { zone: b.zone, owner: b.owner, all: [], show: [] }; z.all.push(b); if (pass(b)) z.show.push(b); if (!z.owner && b.owner) z.owner = b.owner; });
   const list = Object.values(zones).filter(z => z.show.length)
-    .sort((a, b) => pct(a.all.filter(x => x.submitted).length, a.all.length) - pct(b.all.filter(x => x.submitted).length, b.all.length) || a.zone.localeCompare(b.zone));
+    .sort((a, b) => pct(tally(a.all).submitted, a.all.length) - pct(tally(b.all).submitted, b.all.length) || a.zone.localeCompare(b.zone));
   if (!list.length) { $('list').innerHTML = '<div class="center">' + (D.branches.length ? 'ไม่มีสาขาตามที่เลือก' : 'วันนี้ไม่มีแคมเปญ ไม่ต้องส่งรูป') + '</div>'; return; }
   const autoOpen = !!q || filter !== 'all';
   $('list').innerHTML = list.map(z => {
-    const ok = z.all.filter(b => b.submitted).length, complete = z.all.filter(b=>b.sent).length, p = pct(ok, z.all.length), isOpen = autoOpen || open[z.zone];
+    const {submitted:ok,complete}=tally(z.all), p = pct(ok, z.all.length), cp=pct(complete,z.all.length), isOpen = autoOpen || open[z.zone];
     const cls = p >= 100 ? 'full' : p >= 50 ? 'mid' : 'low';
     return `<section class="zone">
       <button class="zhead" type="button" data-z="${esc(z.zone)}" aria-expanded="${isOpen ? 'true' : 'false'}">
-        <span class="zname"><b>${esc(z.zone)}</b><small>${esc(z.owner || '')}${z.owner ? ' · ' : ''}ส่งแล้ว ${ok} · ครบ ${complete} · ยังไม่ส่ง ${z.all.filter(b=>!b.submitted).length}</small></span>
-        <span class="zbar"><span class="m" style="display:block"><i style="width:${p}%"></i></span><span class="n" style="display:block">${ok}/${z.all.length}</span></span>
-        <span class="pct ${cls}">${p}%</span>
+        <span class="zname"><b>${esc(z.zone)}</b><small>${esc(z.owner || '')}${z.owner ? ' · ' : ''}ส่งแล้ว ${ok} · ครบ ${complete} · ยังไม่ส่ง ${z.all.length-ok}</small></span>
+        <span class="zmetrics"><small>ส่งงาน ${ok}/${z.all.length} · <strong class="pct ${cls}">${p}%</strong></small><span class="m"><i style="width:${p}%"></i></span><small>รูปครบ ${complete}/${z.all.length} · <strong class="pct ${cp===100?'full':cp>=50?'mid':'low'}">${cp}%</strong></small><span class="m complete"><i style="width:${cp}%"></i></span></span>
       </button>
       ${isOpen ? `<div class="rows">${z.show.sort((a, b) => (b.submitted - a.submitted) || a.code.localeCompare(b.code)).map(row).join('')}</div>` : ''}
     </section>`;
