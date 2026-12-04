@@ -168,7 +168,7 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbzu5gI8RDjSs8VcAUxau8d2
 const MAX_SIDE = 1600, JPEG_QUALITY = 0.8;
 const MAX_PHOTO_AGE_HOURS = 6;          // รูปเก่ากว่านี้ (เลือกจากอัลบั้ม) ไม่รับ
 const MISSING_MEDIA = 'ยังไม่ได้รับสื่อ';
-const REASONS = ['สาขาไม่มีจุดนี้', MISSING_MEDIA, 'สื่อชำรุด'];
+const REASONS = ['สาขาไม่มีจุดนี้', 'สื่อชำรุด'];
 
 const Q = new URLSearchParams(location.search);
 const DEMO = Q.get('demo');              // ?demo=ACFC1&d=2026-12-05 ดูตัวอย่างนอก LINE ไม่ส่งจริง
@@ -213,6 +213,7 @@ async function pickBranch() {
     return showState(`<h2>เลือกสาขาที่จะส่งรูป</h2><p>บัญชี LINE นี้ลงทะเบียนไว้ ${myBranches.length} สาขา</p>
       <div class="pick">${myBranches.map(b => `<button type="button" data-b="${esc(b.code)}">${esc(b.name)}<span>${esc(b.code)}</span></button>`).join('')}</div>`);
   }
+  if (!DEMO && !myBranches.length) return showState('<h2>กรุณาลงทะเบียนสาขา</h2><p>พิมพ์รหัสสาขาในแชต LINE Aurora VM แล้วเปิดหน้านี้ใหม่</p>');
   showState('<div class="spinner"></div>');
   let all = [];
   try { all = await api({ action: 'branches' }); } catch (e) { return showState('<h2>โหลดรายชื่อสาขาไม่ได้</h2><p>' + esc(e.message) + '</p><button class="btn velvet" onclick="location.reload()">ลองอีกครั้ง</button>'); }
@@ -239,6 +240,8 @@ async function loadBranch(code) {
   $('top').classList.remove('hidden');
   if (!L.campaigns.length) return showState('<h2>วันนี้ไม่ต้องส่งรูป</h2><p>สาขานี้ไม่มีแคมเปญในวันนี้</p>');
   if (DEMO) { $('demo').textContent = 'ตัวอย่างหน้าจอของสาขา ' + L.code + ' วันที่ ' + thDate(L.day) + ' · กดส่งได้ แต่ระบบจะไม่บันทึกรูป'; $('demo').classList.remove('hidden'); }
+  L.items.forEach(s=>{ if(s.missingSince) none[s.key]=MISSING_MEDIA; });
+  if ((L.warnings||[]).length) { $('demo').textContent = (DEMO ? 'โหมดตัวอย่าง ไม่บันทึกจริง · ' : '')+'ทีม VM ตรวจสอบแผน: '+L.warnings.join(' · '); $('demo').classList.remove('hidden'); }
   $('tray').style.gridTemplateColumns = `repeat(${L.items.length}, 1fr)`;
   render();
   $('loading').classList.add('hidden'); $('form').classList.remove('hidden'); $('bar').classList.remove('hidden');
@@ -262,7 +265,7 @@ function render() {
     const bg = photos[s.key] ? `style="background-image:url(${photos[s.key]})"` : (s.ex && exCache[s.ex]) ? `style="background-image:url(${exCache[s.ex]})"` : '';
     return `<button class="row ${st}" type="button" data-i="${i}" aria-label="${esc(s.title)}">
       <span class="thumb ${bg ? '' : 'empty'}" data-ex="${esc(s.ex || '')}" ${bg}></span>
-      <span class="txt"><span class="t">${esc(s.title)}</span><span class="s">${s.key === 'S1' ? '' : chip(s)}${sl ? '<span>' + esc(sl) + '</span>' : ''}</span>${st === 'skip' ? `<span class="s" style="color:#a05e14;font-weight:600">แจ้งแล้ว: ${esc(none[s.key])}</span>` : ''}</span>
+      <span class="txt"><span class="t">${esc(s.title)}</span><span class="s">${s.key === 'S1' ? '' : chip(s)}${sl ? '<span>' + esc(sl) + '</span>' : ''}</span>${st === 'skip' ? `<span class="s" style="color:#a05e14;font-weight:600">แจ้งแล้ว: ${esc(none[s.key])}${s.missingSince?' · ตั้งแต่ '+esc(thDate(s.missingSince)):''}</span>` : ''}</span>
       <span class="state">${st === 'done' ? ICON.ok : st === 'skip' ? ICON.dash : ICON.cam}</span></button>`; }).join('')}</div></section>`).join('');
   update();
 }
@@ -307,7 +310,7 @@ function openSheet(i) {
     <div id="msg"></div>
     <div class="actions ${photos[s.key] ? 'two' : ''}">
       ${photos[s.key] ? `<button class="btn velvet" type="button" data-act="shoot">${ICON.cam}ถ่ายใหม่</button><button class="btn gold" type="button" data-act="next">${nextLabel()}</button>`
-        : `<button class="btn gold" type="button" data-act="shoot">${ICON.cam}ถ่ายรูป</button>`}
+        : `<button class="btn gold" type="button" data-act="shoot">${ICON.cam}${none[s.key]===MISSING_MEDIA?'ได้รับสื่อแล้ว — เริ่มถ่ายรูป':'ถ่ายรูป'}</button>`}
     </div>
     ${s.key !== 'S1' || s.canNone ? `<div class="exception-actions">
       ${s.key !== 'S1' && !none[s.key] ? `<button class="btn missing" type="button" data-act="why" data-r="${esc(MISSING_MEDIA)}" ${canReportMissing(s) ? '' : 'disabled'}><span aria-hidden="true">!</span> ยังไม่ได้รับสื่อ</button>${canReportMissing(s) ? '' : '<p class="exception-note">จุดนี้ยังรอเปิดสิทธิ์แจ้งไม่ได้รับสื่อจากระบบหลังบ้าน</p>'}` : ''}
@@ -332,7 +335,7 @@ $('sheet').addEventListener('click', e => {
     const w = $('why'); w.classList.remove('hidden');
     w.innerHTML = `<div class="reasons">${REASONS.map(r => `<button type="button" data-act="why" data-r="${esc(r)}">${esc(r)}</button>`).join('')}<button type="button" data-act="whyother">อื่น ๆ</button></div><div id="other"></div>`;
   }
-  else if (act === 'why') { if (!s.canNone || !REASONS.includes(a.dataset.r)) return; if (photos[s.key] && !confirm('เปลี่ยนจากรูปถ่ายเป็นการแจ้งเหตุผลนี้?')) return; none[s.key] = a.dataset.r; delete photos[s.key]; update(); goNext(); }
+  else if (act === 'why') { if (!s.canNone || !(REASONS.includes(a.dataset.r)||a.dataset.r===MISSING_MEDIA)) return; if (photos[s.key] && !confirm('เปลี่ยนจากรูปถ่ายเป็นการแจ้งเหตุผลนี้?')) return; none[s.key] = a.dataset.r; delete photos[s.key]; update(); goNext(); }
   else if (act === 'whyother') { $('other').innerHTML = `<div class="reasons"><input id="otherTxt" placeholder="พิมพ์เหตุผลสั้น ๆ"><button class="btn gold" type="button" data-act="whysave">บันทึก</button></div>`; $('otherTxt').focus(); }
   else if (act === 'whysave') { const t = $('otherTxt').value.trim(); if (!t) return; none[s.key] = t; delete photos[s.key]; update(); goNext(); }
 });
@@ -369,9 +372,9 @@ $('submit').onclick = async () => {
   try {
     let id = 'ตัวอย่าง';
     if (!DEMO) {
-      const j = await post({ action: 'daily', idToken, branchCode: L.code,
-        photos: L.items.filter(s => photos[s.key]).map(s => ({ key: s.key, data: photos[s.key] })),
-        none: L.items.filter(s => none[s.key]).map(s => ({ key: s.key, reason: none[s.key] })) });
+      const j = await post({ action: 'daily', idToken, branchCode: L.code, day:L.day,
+        photos: L.items.filter(s => photos[s.key]).map(s => ({ key: s.key, cid:s.cid, data: photos[s.key] })),
+        none: L.items.filter(s => none[s.key]).map(s => ({ key: s.key, cid:s.cid, reason: none[s.key] })) });
       id = j.submissionId;
     }
     showState(`<div class="seal">${ICON.ok}</div><h2>ส่งรูปวันนี้แล้ว</h2>
