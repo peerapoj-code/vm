@@ -195,13 +195,19 @@ function drawList() {
 }
 
 function row(b) {
-  const pics = (b.shots||[]).filter(s => s.u), none=b.none||[], missing=missingMedia(b), other=none.filter(n=>!/(?:ยัง)?ไม่ได้รับสื่อ/.test(String(n.why||'')));
+  const allPics = (b.shots||[]).filter(s=>s.u), none=b.none||[], missing=missingMedia(b), other=b.other||[], pending=b.pending||[];
+  const obsoleteRows=new Set((b.legacy||[]).filter(s=>s.source==='submission'&&s.sourceRow).map(s=>s.sourceRow));
+  const exceptions=new Set(none.map(s=>JSON.stringify([s.key,s.cid])));
+  const latest=new Map();
+  for(const s of allPics){if(!obsoleteRows.has(s.sourceRow)&&!exceptions.has(JSON.stringify([s.key,s.cid])))latest.set(s.key,s);}
+  const pics=[...latest.values()], currentRows=new Set(pics.map(s=>s.sourceRow)), history=allPics.filter(s=>!currentRows.has(s.sourceRow));
   return `<div class="br ${hasPhotos(b) ? 'ok' : ''}"><span class="dot"></span><div class="info">
     <div class="nm">${esc(b.name)} <span>${esc(b.code)}</span></div>
-    <div class="st">${hasPhotos(b) ? 'ได้รับภาพแล้ว · '+esc(b.time)+' น. · '+pics.length+' รูป'+(b.sender?' · '+esc(b.sender):'') : b.submitted?'ส่งรายงานแล้ว · ยังไม่มีภาพ':'ยังไม่มีภาพ'}</div>
-    ${missing.length ? `<span class="flag">ยังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${missing.length?`<div class="notes">${missing.map(n=>esc((n.t||'สื่อ')+' · '+(n.first?'แจ้ง '+n.first+' · รอ '+n.days+' วัน':'ข้อมูลเดิมยังไม่มีรหัสสื่อและแคมเปญสำหรับติดตามข้ามวัน'))).join('<br>')}</div>`:''}${(b.warnings||[]).length?`<div class="notes">${esc(b.warnings.join(' · '))}</div>`:''}${other.length ? `<span class="flag">แจ้งเหตุอื่น ${other.length} จุด</span>` : ''}${none.length ? `<div class="notes">${none.map(n => esc(String(n.t||'จุดถ่าย').split(' · ')[0]) + ': ' + esc(n.why)).join(' · ')}</div>` : ''}
+    <div class="st">${hasPhotos(b) ? 'ได้รับภาพแล้ว · '+esc(b.time)+' น. · '+pics.length+' จุดตามแผน'+(allPics.length>pics.length?' · '+allPics.length+' รูปในประวัติ':'')+(b.sender?' · '+esc(b.sender):'') : b.submitted?'ส่งรายงานแล้ว · ยังไม่มีภาพ':'ยังไม่มีภาพ'}</div>
+    ${missing.length ? `<span class="flag">สาขาแจ้งว่ายังไม่ได้รับสื่อ ${missing.length} จุด</span>` : ''}${missing.length?`<div class="notes">${missing.map(n=>esc((n.t||'สื่อ')+' · '+(n.first?'แจ้ง '+n.first+' · รอ '+n.days+' วัน':'ข้อมูลเดิมยังไม่มีรหัสสื่อและแคมเปญสำหรับติดตามข้ามวัน'))).join('<br>')}</div>`:''}${(b.warnings||[]).length?`<div class="notes">${esc(b.warnings.join(' · '))}</div>`:''}${other.length ? `<span class="flag">แจ้งเหตุอื่น ${other.length} จุด</span>` : ''}${other.length ? `<div class="notes">${other.map(n=>esc(String(n.t||'จุดถ่าย')+': '+n.why)).join(' · ')}</div>` : ''}${pending.length ? `<div class="notes">ยังไม่มีภาพตรงจุดตามแผน: ${pending.map(n=>esc(n.t)).join(' · ')}</div>` : ''}
     ${(b.legacy||[]).length ? `<details><summary>ประวัติรายการที่ไม่มีในแผนวันนี้ (${b.legacy.length})</summary><div class="notes">${b.legacy.map(n=>esc(String(n.t||n.key)+' · '+n.why)).join('<br>')}</div></details>` : ''}
-    ${pics.length ? `<button class="more" type="button" data-p="${esc(b.code)}">ดูรูป ${pics.length} รูป</button><div class="pics hidden" id="p_${esc(b.code)}">${pics.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t.split(' · ')[0])}</a>`).join('')}</div>` : ''}
+    ${pics.length ? `<button class="more" type="button" data-p="${esc(b.code)}">ดูภาพล่าสุด ${pics.length} จุด</button><div class="pics hidden" id="p_${esc(b.code)}">${pics.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t.split(' · ')[0])}</a>`).join('')}</div>` : ''}
+    ${history.length ? `<details><summary>ภาพจากรอบก่อน / นอกแผน (${history.length} รูป)</summary><div class="pics">${history.map(s=>`<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t)}</a>`).join('')}</div></details>` : ''}
   </div></div>`;
 }
 
