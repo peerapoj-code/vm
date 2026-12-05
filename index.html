@@ -93,6 +93,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;margin:16px 0 8
 .confirm-hint{font-size:12px;color:var(--muted);text-align:center;margin:6px 0 2px}
 .confirm-success{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:64px;padding:12px;width:100%;border-radius:12px;background:linear-gradient(180deg,#328b70,#24765d);color:#fff;text-align:center;box-shadow:0 3px 8px #24765d25}
 .confirm-success strong{font-size:16px}.confirm-success small{font-size:12px}
+.guide-today{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:10px 12px;margin:0 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px}.guide-today span{font-size:13px;color:var(--muted)}.late-guide{margin:10px 0;padding:10px 12px;background:var(--bad-soft);color:var(--fg);border-radius:8px;font-size:14px}.late-guide ol{padding-left:20px;margin:4px 0 0}.late-guide li+li{margin-top:4px}
 </style>
 </head><body>
 <div class="wrap">
@@ -367,14 +368,14 @@ function viewMine(){
   const head=L=>{const ups=camps(L.filter(t=>t.up&&!t.moveFrom).map(t=>({up:t.up}))),dns=camps(L.filter(t=>t.down&&!t.moveTo).map(t=>({down:t.down}))).filter(id=>!ups.includes(id));
     return `${ups.length?`<div style="margin:2px 0 6px">ขึ้นสื่อ ${ups.map(chip).join(' ')}</div>`:''}${dns.length?`<div style="margin:2px 0 6px">ลงสื่อ ${dns.map(chip).join(' ')}</div>`:''}`};
   const dayCard=(L,label,k)=>{const left=L.filter(t=>!t.done&&diff(D.today,t.date)<=2),d=L[0].date;
-    return `<div class="card day ${k}"><div class="row"><b>${label}</b><span class="pill ${k==='late'?'bad':k==='today'?'ok':'gold'}">${dow(d)} ${thD(d)}</span><span class="right muted">${L.length} ช่อง</span></div>${head(L)}
+    return `<div class="card day ${k}"><div class="row"><b>${label}</b><span class="pill ${k==='late'?'bad':k==='today'?'ok':'gold'}">${dow(d)} ${thD(d)}</span><span class="right muted">${L.length} ช่อง</span></div>${k==='late'?`<div class="late-guide"><b>วิธีจัดการงานค้าง</b><ol><li>ตรวจแต่ละจุดตามรายการด้านล่าง หากยังไม่ขึ้นหรือลงสื่อ ให้ดำเนินการให้ตรงกับแผนปัจจุบันก่อน</li><li>เมื่อทำเสร็จ หรือหากทำไว้เรียบร้อยแล้ว ให้กรอกชื่อผู้ติดตั้งด้านบน</li><li>กดปุ่มสีน้ำเงิน “กดบันทึกเมื่อทำเสร็จ” เพื่อยืนยันแต่ละจุด หรือกดบันทึกครบทุกช่องเมื่อทำครบจริง</li></ol></div>`:''}${head(L)}
       ${mergeRows(L).map(g=>taskHtml(g.t,idx(g.all[0]),g.all.length>1?g.all.map(idx).join(','):'')).join('')}${left.length>1?`<button class="btn confirm-action" type="button" data-okall="${d}" style="margin-top:12px">กดบันทึกครบทุกช่อง (${left.length}) <span class="confirm-box" aria-hidden="true"></span></button>`:''}</div>`};
   const byDate=L=>{const g={};L.forEach(t=>(g[t.date]=g[t.date]||[]).push(t));return Object.keys(g).sort().map(d=>g[d])};
   const work=late.length+today.length+soon.length;
   const nm=getName();
   const top=work?`<div class="card"><label class="muted" for="nm">ชื่อผู้ติดตั้ง (ใช้ตอนกดบันทึก)</label><input type="text" id="nm" value="${esc(nm)}" placeholder="เช่น สมหญิง"></div>
      ${today.length?dayCard(today,'วันนี้ต้องทำ','today'):''}
-     ${byDate(late).map(L=>dayCard(L,'ค้างยังไม่กดยืนยัน','late')).join('')}
+     ${byDate(late).map(L=>dayCard(L,'งานค้างจากวันที่','late')).join('')}
      ${byDate(soon).map(L=>dayCard(L,diff(D.today,L[0].date)===1?'พรุ่งนี้':'อีก '+diff(D.today,L[0].date)+' วัน · เตรียมสื่อไว้','soon')).join('')}`
     :`<div class="card day"><b style="font-size:17px">วันนี้ไม่มีงานเปลี่ยนสื่อ</b><p class="muted" style="margin:4px 0 0">${nx?`งานถัดไป ${dow(nx.date)} ${thD(nx.date)} · ${esc(nx.text)}`:'ยังไม่มีงานเปลี่ยนสื่อใน 30 วันข้างหน้า'}</p></div>`;
   const mine=(b.mine||[]).map(m=>{const c=D.camps[m.cid]||{};return `<div class="card camp" style="--c:${esc(c.color||'#7d8590')}"><div class="row"><h3>${esc(c.name||m.cid)}</h3><span class="right">${rowSt(m,c)}</span></div>
@@ -382,7 +383,7 @@ function viewMine(){
      <div>${m.slots.map(s=>`<span class="sl">${esc(s)}</span>`).join('')||'<span class="muted">ไม่ได้ช่อง Standee / กองโชว์ / Lightbox / ถาด</span>'}</div>
      ${m.items?`<p style="margin:6px 0 0;font-size:14px">${esc(m.items)}</p>`:''}${m.note?`<p class="muted" style="margin:4px 0 0">${esc(m.note)}</p>`:''}
      ${strip(m.images,c.name||'')}${m.deck?`<a class="btn link" href="${esc(m.deck)}" target="_blank" rel="noopener">เปิดสไลด์คู่มือแคมเปญ</a>`:''}</div>`}).join('');
-  return `${giveGiftStandeeNote(b)}${top}${spinReference(b,true)}
+  return `<div class="guide-today"><b>วันนี้ ${dow(D.today)} ${thD(D.today)}</b><span>${today.length?'งานวันนี้ '+today.length+' ช่อง':'วันนี้ไม่มีงานเปลี่ยนสื่อ'}${late.length?' · งานค้าง '+late.length+' ช่อง':''}</span></div>${giveGiftStandeeNote(b)}${top}${spinReference(b,true)}
    <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${nowHtml(b)}${spinReference(b,false)}${stdHtml()}
    ${later.length?`<details><summary>งานล่วงหน้า (${later.length} ช่อง)</summary>${byDate(later).map(L=>`<div class="card"><b>${dow(L[0].date)} ${thD(L[0].date)}</b>${mergeRows(L).map(g=>`<div style="font-size:14px">${esc(g.all.length>1?g.t.slot+': '+String(g.t.text).split(': ').slice(1).join(': '):g.t.text)}</div>`).join('')}</div>`).join('')}</details>`:''}
    ${mine?`<details><summary>แคมเปญที่สาขาร่วม (${(b.mine||[]).length})</summary>${mine}</details>`:''}
