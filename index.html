@@ -84,6 +84,15 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;margin:16px 0 8
 .ov .crop{max-width:92vw;max-height:78vh}
 .stdimg{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line);margin-top:6px;cursor:zoom-in;background:#fff}
 .imgs{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.imgs img,.gimgs img,.strip img{object-fit:contain!important;background:#fff}.imgs img{aspect-ratio:4/3!important}
+.task-confirm{width:100%;margin-top:12px}
+.btn.confirm-action{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:13px 12px;border:1px solid #2563b6;border-bottom:3px solid #194d94;border-radius:12px;background:linear-gradient(180deg,#3d9ce9,#1769c5);color:#fff;font-size:16px;font-weight:700;box-shadow:0 4px 9px #1769bd35;cursor:pointer;touch-action:manipulation}
+.btn.confirm-action:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+.btn.confirm-action:focus-visible{outline:3px solid #b98b35;outline-offset:3px}
+.btn.confirm-action:disabled{opacity:.65;cursor:wait}
+.confirm-box{display:inline-block;flex:none;width:18px;height:18px;border:2px solid #fff;border-radius:4px}
+.confirm-hint{font-size:12px;color:var(--muted);text-align:center;margin:6px 0 2px}
+.confirm-success{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:64px;padding:12px;width:100%;border-radius:12px;background:linear-gradient(180deg,#328b70,#24765d);color:#fff;text-align:center;box-shadow:0 3px 8px #24765d25}
+.confirm-success strong{font-size:16px}.confirm-success small{font-size:12px}
 </style>
 </head><body>
 <div class="wrap">
@@ -281,7 +290,7 @@ function spinReference(b,todayOnly){
 function taskHtml(t,i,ids){return `<div class="task"><div class="slot">${esc(t.slot)}</div>
     ${t.down?`<div class="act"><span class="k d">ลง</span><span>${chip(t.down)} ${t.moveTo?`<span class="muted">ย้ายไป ${esc(t.moveTo)}</span>`:t.up?'':(stdItemFor(t.slot)?'<span class="muted">แล้วขึ้นสื่อมาตรฐานกลับ</span>':'<span class="muted">เก็บออก ไม่มีสื่อใหม่</span>')}</span></div>${!t.up&&!t.moveTo&&stdItemFor(t.slot)?cropHtml(stdItemFor(t.slot).box,stdImg(),stdItemFor(t.slot).name,200):''}`:''}
     ${t.up?`<div class="act"><span class="k u">ขึ้น</span><span>${chip(t.up)} ${t.moveFrom?`<span class="muted">ย้ายมาจาก ${esc(t.moveFrom)}</span>`:''}</span></div>${t.moveFrom?'':slotImgs(t.up,t.slot)}`:''}
-    <div class="row" style="margin-top:4px">${t.done?`<span class="done">ทำแล้ว · ${esc(t.done.name)} ${esc(at(t.done.at))}</span>`:diff(D.today,t.date)<=2?`<button class="btn primary" type="button" ${ids?`data-okg="${ids}"`:`data-ok="${i}"`}>ทำแล้ว</button>`:'<span class="muted">กดยืนยันได้ตั้งแต่ 2 วันก่อนวันงาน</span>'}</div></div>`}
+    <div class="task-confirm">${t.done?`<div class="confirm-success" role="status"><strong>✓ บันทึกสำเร็จแล้ว</strong><small>โดย ${esc(t.done.name)} (${esc(at(t.done.at))})</small></div>`:diff(D.today,t.date)<=2?`<button class="btn confirm-action" type="button" ${ids?`data-okg="${ids}"`:`data-ok="${i}"`}>กดบันทึกเมื่อทำเสร็จ <span class="confirm-box" aria-hidden="true"></span></button><p class="confirm-hint">กรุณากรอกชื่อผู้ติดตั้งด้านบนก่อนกดบันทึก</p>`:'<span class="muted">กดยืนยันได้ตั้งแต่ 2 วันก่อนวันงาน</span>'}</div></div>`}
 // ถาดตู้สูงหลายแถวที่ทำงานเดียวกันวันเดียวกัน แสดงเป็นรายการเดียว เช่น ถาดตู้สูง แถว 11–14 (กดทำแล้วครั้งเดียวยืนยันครบทุกแถว)
 function mergeRows(L){const out=[];L.forEach(t=>{const m=/^ถาดตู้สูง แถว (\d+)$/.exec(t.slot),p=out[out.length-1];
   if(m&&p&&p.hi!=null&&+m[1]===p.hi+1&&p.t.date===t.date&&p.t.up===t.up&&p.t.down===t.down&&!t.moveFrom&&!t.moveTo&&!p.t.moveFrom&&!p.t.moveTo){p.hi=+m[1];p.all.push(t);return}
@@ -319,7 +328,7 @@ function viewBranch(){
   const idx=t=>T.indexOf(t);
   const days=Object.keys(byD).sort().map(d=>{const [r,k]=rel(d),L=byD[d],left=L.filter(t=>!t.done&&diff(D.today,t.date)<=2);
     return `<div class="card day ${k}"><div class="row"><b>${dow(d)} ${thD(d)}</b><span class="pill ${k==='late'?'bad':k==='today'?'ok':'gold'}">${r}</span><span class="right muted">${L.length} ช่อง</span></div>
-      ${L.map(t=>task(t,idx(t))).join('')}${left.length>1?`<button class="btn" type="button" data-okall="${d}" style="width:100%;margin-top:8px">ทำครบทุกช่องแล้ว (${left.length})</button>`:''}</div>`}).join('');
+      ${L.map(t=>task(t,idx(t))).join('')}${left.length>1?`<button class="btn confirm-action" type="button" data-okall="${d}" style="margin-top:12px">กดบันทึกครบทุกช่อง (${left.length}) <span class="confirm-box" aria-hidden="true"></span></button>`:''}</div>`}).join('');
   const now=nowHtml(b);
   const mine=(b.mine||[]).map(m=>{const c=D.camps[m.cid]||{},[t,k]=camSt(Object.assign({},c,{install:c.install,end:c.end,remove:c.remove}));
     return `<div class="card camp" style="--c:${esc(c.color||'#7d8590')}"><div class="row"><h3>${esc(c.name||m.cid)}</h3><span class="right">${rowSt(m,c)}</span></div>
@@ -330,7 +339,7 @@ function viewBranch(){
   const nm=getName();
   return `<button class="btn link" type="button" data-back="1">‹ กลับไปหน้าเขต</button>
    <h2 style="margin-top:6px;font-size:19px">${esc(b.name)} <span class="muted">${b.code}</span></h2>
-   <div class="card"><label class="muted" for="nm">ชื่อผู้ติดตั้ง (ใช้ตอนกด ทำแล้ว)</label><input type="text" id="nm" value="${esc(nm)}" placeholder="เช่น สมหญิง"></div>
+   <div class="card"><label class="muted" for="nm">ชื่อผู้ติดตั้ง (ใช้ตอนกดบันทึก)</label><input type="text" id="nm" value="${esc(nm)}" placeholder="เช่น สมหญิง"></div>
    ${giveGiftStandeeNote(b)}${mine?`<h2>แคมเปญที่สาขานี้ร่วม (${(b.mine||[]).length})</h2>${mine}`:''}
    <h2>ต้องทำ (ลง/ขึ้นทีละช่อง)</h2>${days||'<p class="muted">ไม่มีงานเปลี่ยนสื่อใน 30 วันข้างหน้า</p>'}${spinReference(b,true)}
    <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${now}${spinReference(b,false)}
@@ -359,11 +368,11 @@ function viewMine(){
     return `${ups.length?`<div style="margin:2px 0 6px">ขึ้นสื่อ ${ups.map(chip).join(' ')}</div>`:''}${dns.length?`<div style="margin:2px 0 6px">ลงสื่อ ${dns.map(chip).join(' ')}</div>`:''}`};
   const dayCard=(L,label,k)=>{const left=L.filter(t=>!t.done&&diff(D.today,t.date)<=2),d=L[0].date;
     return `<div class="card day ${k}"><div class="row"><b>${label}</b><span class="pill ${k==='late'?'bad':k==='today'?'ok':'gold'}">${dow(d)} ${thD(d)}</span><span class="right muted">${L.length} ช่อง</span></div>${head(L)}
-      ${mergeRows(L).map(g=>taskHtml(g.t,idx(g.all[0]),g.all.length>1?g.all.map(idx).join(','):'')).join('')}${left.length>1?`<button class="btn" type="button" data-okall="${d}" style="width:100%;margin-top:8px">ทำครบทุกช่องแล้ว (${left.length})</button>`:''}</div>`};
+      ${mergeRows(L).map(g=>taskHtml(g.t,idx(g.all[0]),g.all.length>1?g.all.map(idx).join(','):'')).join('')}${left.length>1?`<button class="btn confirm-action" type="button" data-okall="${d}" style="margin-top:12px">กดบันทึกครบทุกช่อง (${left.length}) <span class="confirm-box" aria-hidden="true"></span></button>`:''}</div>`};
   const byDate=L=>{const g={};L.forEach(t=>(g[t.date]=g[t.date]||[]).push(t));return Object.keys(g).sort().map(d=>g[d])};
   const work=late.length+today.length+soon.length;
   const nm=getName();
-  const top=work?`<div class="card"><label class="muted" for="nm">ชื่อผู้ติดตั้ง (ใช้ตอนกด ทำแล้ว)</label><input type="text" id="nm" value="${esc(nm)}" placeholder="เช่น สมหญิง"></div>
+  const top=work?`<div class="card"><label class="muted" for="nm">ชื่อผู้ติดตั้ง (ใช้ตอนกดบันทึก)</label><input type="text" id="nm" value="${esc(nm)}" placeholder="เช่น สมหญิง"></div>
      ${today.length?dayCard(today,'วันนี้ต้องทำ','today'):''}
      ${byDate(late).map(L=>dayCard(L,'ค้างยังไม่กดยืนยัน','late')).join('')}
      ${byDate(soon).map(L=>dayCard(L,diff(D.today,L[0].date)===1?'พรุ่งนี้':'อีก '+diff(D.today,L[0].date)+' วัน · เตรียมสื่อไว้','soon')).join('')}`
