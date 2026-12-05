@@ -187,11 +187,13 @@ function zoneTaskTracking(L){
   const total=active.reduce((n,x)=>n+x.tasks.length,0),done=active.reduce((n,x)=>n+x.tasks.filter(t=>t.done).length,0);
   const overdue=D.branches.filter(b=>(b.tasks||[]).some(t=>t.date<D.today&&open(t))).length;
   const pct=total?Math.round(done*100/total):0;
-  const summary=`<div class="card" style="border-top:4px solid var(--ok)"><div class="row"><b>ติดตามงานเปลี่ยนสื่อ · ${esc(D.zone.name)}</b><span class="right muted">${dow(D.today)} ${thD(D.today)}</span></div>
+  const recent=D.branches.flatMap(b=>(b.tasks||[]).filter(t=>t.date<=D.today&&diff(t.date,D.today)<=3));
+  const recentDone=recent.filter(t=>t.done).length;
+  const summary=`<div class="card" style="border-top:4px solid var(--ok)"><div class="row"><b>งานเปลี่ยนสื่อวันนี้ · ${esc(D.zone.name)}</b><span class="right muted">${dow(D.today)} ${thD(D.today)}</span></div>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0;text-align:center">
       ${[[active.length,'สาขามีงาน','var(--fg)'],[complete,'ยืนยันครบ','var(--ok)'],[active.length-complete,'ยังไม่ครบ','var(--bad)']].map(([n,label,color])=>`<div><b style="font-size:26px;color:${color}">${n}</b><div class="muted" style="font-size:12px">${label}</div></div>`).join('')}
-    </div><div class="row"><span>ยืนยันแล้ว <b>${done}/${total} ช่อง</b></span><b class="right">${pct}%</b></div><div role="progressbar" aria-label="สัดส่วนช่องที่ยืนยัน" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" style="height:7px;background:var(--sunk);border-radius:8px;overflow:hidden;margin:8px 0"><div style="width:${pct}%;height:100%;background:var(--ok)"></div></div>
-    <div class="muted" style="font-size:12px">งานค้างจากวันก่อน (ในช่วงติดตาม 3 วัน): ${overdue} สาขา · สถานะอ้างอิงการกดยืนยัน ไม่ใช่การตรวจภาพ</div><button class="btn link" type="button" data-refresh-zone="1">รีเฟรชสถานะล่าสุด</button></div>`;
+    </div><div class="row"><span>ยืนยันแล้ว <b>${done}/${total} ช่อง</b></span><b class="right">${total?pct+'%':'–'}</b></div><div role="progressbar" aria-label="สัดส่วนช่องที่ยืนยัน" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" style="height:7px;background:var(--sunk);border-radius:8px;overflow:hidden;margin:8px 0"><div style="width:${pct}%;height:100%;background:var(--ok)"></div></div>
+    <div class="muted" style="font-size:12px">งานเปลี่ยนสื่อสะสม (วันนี้และย้อนหลัง 3 วัน): ${recentDone}/${recent.length} ช่อง${recent.length?' · '+Math.round(recentDone*100/recent.length)+'%':''}<br>งานค้างจากวันก่อน: ${overdue} สาขา · ดูสถานะส่งรูปประจำวันแยกด้านล่าง</div><button class="btn link" type="button" data-refresh-zone="1">รีเฟรชสถานะล่าสุด</button></div>`;
   const branchCard=(b,tasks,late)=>{
     const n=tasks.length,ok=tasks.filter(t=>t.done).length;
     const status=ok===n?'ยืนยันครบ':ok?'ยังไม่ครบ':'ยังไม่ยืนยัน';
@@ -231,7 +233,7 @@ function viewZone(){
   const dash=`<a class="card" href="https://peerapoj-code.github.io/vm/posm/dash.html?z=${encodeURIComponent(D.zone.name||'')}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit"><span style="flex:1;min-width:0"><b>การส่งรูปหน้าร้านประจำวัน</b><br><span class="muted">ดูว่าสาขาในเขตส่งรูปครบไหม กี่ % และจุดที่แจ้งถ่ายไม่ได้</span></span><span aria-hidden="true">›</span></a>`;
   return `<div class="seg" role="group" aria-label="มุมมอง"><button type="button" data-mode="day" aria-pressed="${mode==='day'}">งานวันนี้${late.length?' (ค้าง)':''}</button><button type="button" data-mode="camp" aria-pressed="${mode==='camp'}">ตามแคมเปญ (${C.length})</button><button type="button" data-mode="all" aria-pressed="${mode==='all'}">ทุกสาขา (${D.branches.length})</button></div>
    <div class="card" style="padding:8px 12px"><input type="search" id="q" value="${esc(q)}" placeholder="ค้นหาสาขา: ชื่อหรือรหัส" autocomplete="off" aria-label="ค้นหาสาขา"></div>
-   ${body}${dash}
+   ${dash}${body}
    <p class="muted" style="margin-top:20px">ข้อมูลจากทีม VM${D.publishedAt?' อัปเดต '+esc(String(D.publishedAt).replace('T',' ').slice(0,16)):''}</p>`;
 }
 function imgs(cid,fam,selected){const L=selected||((D.branch.images||{})[cid+'|'+fam]||[]);if(!L.length)return '';
@@ -377,13 +379,13 @@ function viewMine(){
      ${today.length?dayCard(today,'วันนี้ต้องทำ','today'):''}
      ${byDate(late).map(L=>dayCard(L,'งานค้างจากวันที่','late')).join('')}
      ${byDate(soon).map(L=>dayCard(L,diff(D.today,L[0].date)===1?'พรุ่งนี้':'อีก '+diff(D.today,L[0].date)+' วัน · เตรียมสื่อไว้','soon')).join('')}`
-    :`<div class="card day"><b style="font-size:17px">วันนี้ไม่มีงานเปลี่ยนสื่อ</b><p class="muted" style="margin:4px 0 0">${nx?`งานถัดไป ${dow(nx.date)} ${thD(nx.date)} · ${esc(nx.text)}`:'ยังไม่มีงานเปลี่ยนสื่อใน 30 วันข้างหน้า'}</p></div>`;
+    :`<div class="card day"><b style="font-size:17px">วันนี้ใช้สื่อชุดเดิมตามแผน</b><p class="muted" style="margin:4px 0 0">${nx?`งานถัดไป ${dow(nx.date)} ${thD(nx.date)} · ${esc(nx.text)}`:'ยังไม่มีงานเปลี่ยนสื่อใน 30 วันข้างหน้า'}</p></div>`;
   const mine=(b.mine||[]).map(m=>{const c=D.camps[m.cid]||{};return `<div class="card camp" style="--c:${esc(c.color||'#7d8590')}"><div class="row"><h3>${esc(c.name||m.cid)}</h3><span class="right">${rowSt(m,c)}</span></div>
      <div class="dates">ขึ้นสื่อ <b>${thD(m.up||c.install)}</b> · ลงสื่อ <b>${thD(m.down||c.remove)}</b></div>
      <div>${m.slots.map(s=>`<span class="sl">${esc(s)}</span>`).join('')||'<span class="muted">ไม่ได้ช่อง Standee / กองโชว์ / Lightbox / ถาด</span>'}</div>
      ${m.items?`<p style="margin:6px 0 0;font-size:14px">${esc(m.items)}</p>`:''}${m.note?`<p class="muted" style="margin:4px 0 0">${esc(m.note)}</p>`:''}
      ${strip(m.images,c.name||'')}${m.deck?`<a class="btn link" href="${esc(m.deck)}" target="_blank" rel="noopener">เปิดสไลด์คู่มือแคมเปญ</a>`:''}</div>`}).join('');
-  return `<div class="guide-today"><b>วันนี้ ${dow(D.today)} ${thD(D.today)}</b><span>${today.length?'งานวันนี้ '+today.length+' ช่อง':'วันนี้ไม่มีงานเปลี่ยนสื่อ'}${late.length?' · งานค้าง '+late.length+' ช่อง':''}</span></div>${giveGiftStandeeNote(b)}${top}${spinReference(b,true)}
+  return `<div class="guide-today"><b>วันนี้ ${dow(D.today)} ${thD(D.today)}</b><span>${today.length?'งานวันนี้ '+today.length+' ช่อง':'คงสื่อชุดเดิมตามแผน'}${late.length?' · งานค้าง '+late.length+' ช่อง':''}</span></div>${giveGiftStandeeNote(b)}<div class="card" style="border-left:4px solid var(--gold)"><b>ส่งรูปหน้าร้านประจำวัน</b><p style="margin:4px 0 0">ทุกวันที่มีแคมเปญ ตรวจหน้าร้านตามแผน จัดให้เรียบร้อย แล้วกดเมนู <b>ส่งรูปวันนี้</b> ใน LINE แม้วันนี้จะใช้สื่อชุดเดิม</p></div>${top}${spinReference(b,true)}
    <h2>หน้าร้านตอนนี้ควรเป็นแบบนี้</h2>${nowHtml(b)}${spinReference(b,false)}${stdHtml()}
    ${later.length?`<details><summary>งานล่วงหน้า (${later.length} ช่อง)</summary>${byDate(later).map(L=>`<div class="card"><b>${dow(L[0].date)} ${thD(L[0].date)}</b>${mergeRows(L).map(g=>`<div style="font-size:14px">${esc(g.all.length>1?g.t.slot+': '+String(g.t.text).split(': ').slice(1).join(': '):g.t.text)}</div>`).join('')}</div>`).join('')}</details>`:''}
    ${mine?`<details><summary>แคมเปญที่สาขาร่วม (${(b.mine||[]).length})</summary>${mine}</details>`:''}
